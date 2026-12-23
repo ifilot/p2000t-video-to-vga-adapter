@@ -74,26 +74,60 @@ To check or adjust the picture, run the
 
 ## Desktop viewer
 
-USB streaming on the original Pico and Pico W requires firmware v1.0.1 or later.
-Use the Pico W download for its board-specific timing and pin configuration.
-Only one program can use the adapter's serial port at a time.
+![The P2000T VID2VGA Capture viewer 1.0.1 showing the colour-edges page of the screen-test cartridge live over USB](assets/capture-viewer-v1.0.1.png)
 
-The Windows viewer shows the P2000T screen live over USB and can save snapshots
-as PNG files. It connects to the first Pico it finds automatically. When no
-P2000T signal is present, it shows the same "no signal" screen as the monitor.
+The Windows viewer, **P2000T VID2VGA Capture**, shows the P2000T screen live
+on your PC over USB. The monitor keeps working at the same time.
+
+### Connecting
+
+1. Install the viewer with the [installer](#downloads), which adds it to the
+   Start menu and includes an uninstaller. Or unpack the portable ZIP and run
+   `p2000t-vid2vga-capture.exe` from there. The installer is not signed, so
+   Windows SmartScreen may ask you to confirm the first time.
+2. Plug the Pico's micro-USB port into the PC instead of a USB power supply.
+   The PC then powers the adapter.
+3. Start the viewer. It connects to the first Pico it finds. If it picks the
+   wrong one, click **Disconnect**, choose the port under **Pico port** and
+   click **Connect**.
+
+The original Pico and Pico W need firmware v1.0.1 or later for the viewer.
+On a Pico W, use the Pico W firmware. Only one program can use the adapter's
+USB port at a time, so close any serial terminal first.
+
+### Using the viewer
+
+- The picture is shown at the largest sharp size that fits the window.
+  **View > Fit to window** fills the window instead.
+- **Save PNG** saves the current screen at its original size, whatever the
+  window size.
+- When the P2000T is off, the viewer shows the same "no signal" screen as the
+  monitor.
+- The status bar shows **Live video** while frames arrive. **Viewer FPS** and
+  **Frame gap** show how smoothly they come in. Busy screens, such as the test
+  pattern above, arrive more slowly than plain text. Hover over the status
+  text to see the firmware version.
+
+### Adjusting the picture
 
 Use **Adapter > Configure Pico** to adjust the picture alignment, sharpness
 and colours, and to choose the "no signal" screen. Changes show up straight
-away. You can undo them, return to the defaults, or save them to the Pico so
-they are used the next time it starts.
+away on the monitor and in the viewer. **Save to Pico** keeps them for the
+next start, **Reload from Pico** brings back the saved settings and
+**Factory reset** restores and saves the defaults.
 
-Install the viewer with the installer, which adds it to the Start menu and
-includes an uninstaller, or unpack the portable ZIP and run it from there.
+To tune the picture automatically, run the
+[SAA5050 screen-test cartridge](#downloads) on the P2000T and choose
+**Adapter > Run engineering-screen autotune**. It tries every timing setting
+and applies the best one, but does not save it. If the picture looks right,
+open **Configure Pico** and click **Save to Pico**.
 
 ## More information
 
-Building the firmware, the USB serial commands, the capture modes and the
-diagnostic tools are described in the [technical notes](docs/technical-notes.md).
+The [viewer guide](gui/README.md) covers the calibration sweep, the
+diagnostic recordings and building the viewer. Building the firmware, the USB
+serial commands and the capture modes are described in the
+[technical notes](docs/technical-notes.md).
 
 ## License
 
