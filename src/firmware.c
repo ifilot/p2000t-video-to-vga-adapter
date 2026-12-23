@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "hardware/clocks.h"
+#include "hardware/pio.h"
 #include "hardware/pwm.h"
 #include "hardware/vreg.h"
 #include "p2000t_capture.h"
@@ -30,13 +31,17 @@
 #if defined(PICO_RP2350) && PICO_RP2350
 #include "p2000t_diagnostic_protocol.h"
 #include "p2000t_diagnostics.h"
+#endif
 #include "p2000t_stream_protocol.h"
 #include "p2000t_usb_stream.h"
-#endif
 
 #if defined(PICO_RP2040) && PICO_RP2040
 /** Human-readable processor name included in the USB banner. */
+#if defined(RASPBERRYPI_PICO_W)
+#define P2000T_PROCESSOR_NAME "RP2040 / Pico W"
+#else
 #define P2000T_PROCESSOR_NAME "RP2040 / Pico 1"
+#endif
 #elif defined(PICO_RP2350) && PICO_RP2350
 /** Human-readable processor name included in the USB banner. */
 #define P2000T_PROCESSOR_NAME "RP2350 / Pico 2"
@@ -88,7 +93,6 @@ _Static_assert((int)P2000T_MIN_SAMPLE_RATE_TRIM ==
                    (int)P2000T_DEFAULT_SAMPLE_RATE_TRIM ==
                        (int)P2000T_CONTROL_DEFAULT_SAMPLE_RATE_TRIM,
                "Capture and control sample-rate trim ranges must match");
-#if defined(PICO_RP2350) && PICO_RP2350
 _Static_assert((unsigned)P2000T_NO_SIGNAL_GREEN_PHOSPHOR ==
                        (unsigned)P2000T_STREAM_ARTWORK_GREEN_PHOSPHOR &&
                    (unsigned)P2000T_NO_SIGNAL_SYNTHWAVE ==
@@ -98,7 +102,6 @@ _Static_assert((unsigned)P2000T_NO_SIGNAL_GREEN_PHOSPHOR ==
                    (unsigned)P2000T_NO_SIGNAL_ARTWORK_COUNT ==
                        (unsigned)P2000T_STREAM_ARTWORK_COUNT,
                "USB artwork identifiers must match the VGA renderer");
-#endif
 
 /** Standard 640x480, nominal 60 Hz VGA at a 25.2 MHz pixel clock. */
 static const scanvideo_timing_t vga_timing_640x480_60 = {
@@ -195,12 +198,27 @@ enum {
 
 static const char *sample_reconstruction_name(unsigned reconstruction);
 
+#if defined(PICO_DEFAULT_LED_PIN)
 /** On-board LED state, owned exclusively by the control core. */
 static uint64_t status_led_state_started_us;
 static uint64_t status_led_next_service_us;
 static unsigned status_led_previous_level = STATUS_LED_MAX_LEVEL + 1u;
 static bool status_led_previous_signal_present;
 static bool status_led_state_initialized;
+#endif
+
+#if PICO_RP2040
+/* pico_scanvideo_dpi drives H/V sync with PIO0 SM3. TXSTALL is sticky,
+ * so count polling intervals with a stall, not individual missed pulses. */
+static uint32_t sync_stall_intervals;
+static void check_sync_fifo(void) {
+    const uint32_t mask = 1u << (PIO_FDEBUG_TXSTALL_LSB + 3u);
+    if (pio0->fdebug & mask) {
+        pio0->fdebug = mask;
+        ++sync_stall_intervals;
+    }
+}
+#endif
 
 /** Incremental structured-control packet receiver. */
 static uint8_t control_packet[P2000T_CONTROL_PACKET_SIZE];
@@ -252,6 +270,7 @@ static inline void store_statistic(volatile uint32_t *destination,
     __atomic_store_n(destination, value, __ATOMIC_RELAXED);
 }
 
+#if defined(PICO_DEFAULT_LED_PIN)
 /** @brief Set the on-board LED PWM level, respecting active-low boards. */
 static void status_led_set_level(unsigned level) {
     hard_assert(level <= STATUS_LED_MAX_LEVEL);
@@ -323,6 +342,11 @@ static void status_led_service(bool signal_present) {
 
     status_led_set_level(level);
 }
+#else
+/* Pico W uses GP25 as wireless chip select. Its LED is behind the CYW43. */
+static void status_led_initialize(void) {}
+static void status_led_service(bool signal_present) { (void)signal_present; }
+#endif
 
 /**
  * @brief Adopt the newest complete source frame at a VGA frame boundary.
@@ -465,6 +489,14 @@ static void print_status(void) {
            sample_reconstruction_name(current_reconstruction_mode),
            capture.stale_frames_replaced, vga_frames, swaps, repeats, lost,
            id_gaps, sequence, artwork + 1u);
+#if PICO_RP2040
+    printf("VGA sync_stall_intervals=%" PRIu32 "\n", sync_stall_intervals);
+#if defined(P2000T_EDGE_CORRECTION)
+    printf("Capture engine=two-tap sync=WAIT edge_repair=%s\n",
+           current_reconstruction_mode == P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW
+               ? "on" : "off");
+#endif
+#endif
 #if defined(PICO_RP2350) && PICO_RP2350
     printf(
         "Capture engine=%s pending=%s window_frames=%" PRIu32
@@ -477,7 +509,6 @@ static void print_status(void) {
         capture.last_red_corrections, capture.last_green_corrections,
         capture.last_blue_corrections, capture.line_deadline_misses);
 #endif
-#if defined(PICO_RP2350) && PICO_RP2350
     p2000t_usb_stream_stats_t stream;
     p2000t_usb_stream_get_stats(&stream);
     printf("USB screen frames=%" PRIu32 " no_signal=%" PRIu32 " bytes=%llu"
@@ -490,7 +521,6 @@ static void print_status(void) {
            stream.last_prepare_us, stream.maximum_prepare_us,
            stream.last_encode_us, stream.maximum_encode_us, stream.last_tx_us,
            stream.maximum_tx_us, stream.skipped_sequences);
-#endif
 }
 
 /** @brief Print the available single-character USB commands. */
@@ -504,15 +534,14 @@ static void print_help(void) {
            "x=reset start, h=help\n");
     printf("No-connection artwork: 1=green phosphor, 2=synthwave, "
            "3=beacon\n");
-#if defined(PICO_RP2350) && PICO_RP2350
-    printf("Pico 2 screen capture: c=PackBits stream, r=raw stream, "
+    printf("USB screen capture: c=PackBits stream, r=raw stream, "
            "q=return to console\n");
+#if PICO_RP2350
     printf("Pico 2 high-resolution diagnostics are controlled by the "
            "desktop viewer.\n");
 #endif
 }
 
-#if defined(PICO_RP2350) && PICO_RP2350
 /** Enter the continuous binary RGB111 screen interface. */
 static void enter_screen_mode(bool allow_packbits) {
     printf("SCREEN mode=binary version=%u width=%u height=%u fps=25 "
@@ -524,7 +553,6 @@ static void enter_screen_mode(bool allow_packbits) {
     stdio_flush();
     p2000t_usb_stream_start(allow_packbits);
 }
-#endif
 
 /**
  * @brief Request a no-connection artwork change at the next VGA frame.
@@ -582,9 +610,7 @@ static void select_sample_reconstruction(unsigned reconstruction, bool quiet) {
                                                   reconstruction);
     }
     p2000t_video_renderer_set_reconstruction(reconstruction);
-#if defined(PICO_RP2350) && PICO_RP2350
     p2000t_usb_stream_set_reconstruction(reconstruction);
-#endif
     if (!quiet) {
         printf("Source reconstruction set to %s; applies at the next source "
                "frame boundary.\n",
@@ -734,11 +760,9 @@ static void adjust_horizontal_offset(int change, bool quiet) {
  * @param command Character code returned by the Pico stdio layer.
  */
 static void handle_usb_command(int command) {
-#if defined(PICO_RP2350) && PICO_RP2350
-    const bool quiet =
-        p2000t_usb_stream_active() || p2000t_diagnostics_active();
-#else
-    const bool quiet = false;
+    bool quiet = p2000t_usb_stream_active();
+#if PICO_RP2350
+    quiet = quiet || p2000t_diagnostics_active();
 #endif
     switch (command) {
     case '1':
@@ -750,7 +774,6 @@ static void handle_usb_command(int command) {
     case '3':
         select_no_signal_artwork(P2000T_NO_SIGNAL_BEACON, quiet);
         break;
-#if defined(PICO_RP2350) && PICO_RP2350
     case 'c':
     case 'C':
         enter_screen_mode(true);
@@ -761,14 +784,17 @@ static void handle_usb_command(int command) {
         break;
     case 'q':
     case 'Q':
+#if PICO_RP2350
         if (p2000t_diagnostics_active()) {
             p2000t_diagnostics_cancel();
-        } else if (p2000t_usb_stream_active()) {
+            break;
+        }
+#endif
+        if (p2000t_usb_stream_active()) {
             p2000t_usb_stream_stop();
             printf("\nUSB screen stream stopped.\n");
         }
         break;
-#endif
     case 's':
     case 'S':
         print_status();
@@ -901,7 +927,6 @@ static uint32_t control_load_u32(const uint8_t *data) {
            ((uint32_t)data[2] << 16u) | ((uint32_t)data[3] << 24u);
 }
 
-#if defined(PICO_RP2350) && PICO_RP2350
 static void control_store_u16(uint8_t *destination, uint16_t value) {
     destination[0] = (uint8_t)value;
     destination[1] = (uint8_t)(value >> 8u);
@@ -976,7 +1001,6 @@ static void queue_configuration_state(void) {
         capture.line_deadline_misses);
     p2000t_usb_stream_queue_configuration(payload, sizeof(payload));
 }
-#endif
 
 static void apply_settings(const p2000t_settings_t *settings,
                            unsigned reconstruction) {
@@ -1124,11 +1148,9 @@ static void handle_control_packet(void) {
     default:
         return;
     }
-#if defined(PICO_RP2350) && PICO_RP2350
     if (p2000t_usb_stream_active()) {
         queue_configuration_state();
     }
-#endif
 }
 
 static bool consume_control_byte(uint8_t byte) {
@@ -1170,6 +1192,7 @@ static void poll_usb_commands(void) {
             }
             continue;
         }
+#endif
         if (p2000t_usb_stream_active()) {
             const bool stream_command =
                 command == 'q' || command == 'Q' || command == 0x1b;
@@ -1190,7 +1213,6 @@ static void poll_usb_commands(void) {
         if (command == 0x1b) {
             command = 'q';
         }
-#endif
         handle_usb_command(command);
     }
 }
@@ -1209,9 +1231,9 @@ static void announce_usb_connection(void) {
 #endif
     printf("Display: 480x240 raw RGBS capture, vertically doubled "
            "to centered 480x480 VGA\n");
-#if defined(PICO_RP2350) && PICO_RP2350
     printf("USB capture: 480x240 planar RGB111, raw or lossless PackBits, "
            "25 FPS target\n");
+#if PICO_RP2350
     printf("Diagnostics: PIO2 63MHz CSYNC trace and 126MHz raw RGBS bursts\n");
 #endif
     printf("EXPERIMENTAL clock=%uMHz core_voltage=%u.%03uV; "
@@ -1303,24 +1325,26 @@ int main(void) {
 
     bool announced = false;
     while (true) {
+#if PICO_RP2040
+        check_sync_fifo();
+#endif
 #if defined(PICO_RP2350) && PICO_RP2350
         const bool capture_work_pending = p2000t_capture_service();
+#else
+        const bool capture_work_pending = false;
 #endif
         const bool signal_present =
             load_statistic(&vga_statistics.signal_present) != 0u;
         status_led_service(signal_present);
         if (!stdio_usb_connected()) {
             announced = false;
-#if defined(PICO_RP2350) && PICO_RP2350
+            p2000t_usb_stream_stop();
             sleep_us(capture_work_pending ? WINDOW_LINE_YIELD_US
                                           : STATUS_LED_SERVICE_INTERVAL_US);
-#else
-            sleep_us(STATUS_LED_SERVICE_INTERVAL_US);
-#endif
             continue;
         }
         if (!announced) {
-#if !defined(P2000T_EDGE_CORRECTION)
+#if PICO_RP2040 || !defined(P2000T_EDGE_CORRECTION)
             sleep_ms(100);
 #endif
             announce_usb_connection();
@@ -1333,6 +1357,7 @@ int main(void) {
             sleep_us(100u);
             continue;
         }
+#endif
         if (p2000t_usb_stream_active()) {
             p2000t_usb_stream_service(
                 signal_present,
@@ -1340,12 +1365,11 @@ int main(void) {
             sleep_us(capture_work_pending ? WINDOW_LINE_YIELD_US : 100u);
             continue;
         }
-#if defined(P2000T_EDGE_CORRECTION)
+#if PICO_RP2350 && defined(P2000T_EDGE_CORRECTION)
         if (capture_work_pending) {
             sleep_us(WINDOW_LINE_YIELD_US);
             continue;
         }
-#endif
 #endif
         sleep_us(STATUS_LED_SERVICE_INTERVAL_US);
     }

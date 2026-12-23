@@ -26,7 +26,7 @@ ConfigurationDialog::ConfigurationDialog(const PicoConfiguration &configuration,
                                          bool beaconArtwork,
                                          QWidget *parent)
     : QDialog(parent) {
-    setWindowTitle(QStringLiteral("Configure Pico 2"));
+    setWindowTitle(QStringLiteral("Configure Pico"));
     setWindowIcon(QIcon(QStringLiteral(":/icons/retro/configure.png")));
     setModal(true);
 
@@ -34,7 +34,7 @@ ConfigurationDialog::ConfigurationDialog(const PicoConfiguration &configuration,
     auto *intro = new QLabel(
         QStringLiteral("Tune the capture geometry and the eight RGB444 "
                        "source colors. Every change is applied immediately "
-                       "to the Pico 2 and the viewer. Saving to flash remains "
+                       "to the Pico and the viewer. Saving to flash remains "
                        "a separate action."),
         this);
     intro->setWordWrap(true);
@@ -92,8 +92,8 @@ ConfigurationDialog::ConfigurationDialog(const PicoConfiguration &configuration,
         QStringLiteral("126 MHz windows: confidence guard"),
         P2000T_CONTROL_SAMPLE_RECONSTRUCTION_WINDOW_CONFIDENCE_GUARD);
     sample_reconstruction_->setToolTip(QStringLiteral(
-        "Raw two taps is the factory mode in Pico 2 firmware v1.0.0. "
-        "The standard v1.0.0 build applies edge correction in this mode. "
+        "Raw two taps is the factory mode. "
+        "Pico W and Pico 2 apply edge correction in this mode by default. "
         "Window modes use three 126 MHz samples per output pixel and "
         "require window capture support in the firmware."));
     horizontal_ = new QSpinBox(capture);

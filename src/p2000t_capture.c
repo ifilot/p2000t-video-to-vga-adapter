@@ -24,6 +24,8 @@
 
 #if defined(PICO_RP2350) && PICO_RP2350
 #include "p2000t_shared_scratch.h"
+#endif
+#if PICO_RP2350 || defined(P2000T_EDGE_CORRECTION)
 #include "p2000t_window_capture.pio.h"
 #endif
 
@@ -89,9 +91,9 @@ enum {
     WINDOW_WORDS_PER_LINE = WINDOW_SAMPLES_PER_LINE / 8,
     WINDOW_WORDS_PER_FRAME = WINDOW_WORDS_PER_LINE * P2000T_CAPTURE_HEIGHT,
     WINDOW_LOOKUP_SIZE = 4096,
+#endif
     WINDOW_CENTER_ALIGNMENT_TICKS = 4,
 /**< Extra start delay aligning window centers to normal ticks 6 and 16. */
-#endif
 };
 
 /** Lifecycle of one member of the triple-buffered capture pool. */
@@ -179,9 +181,7 @@ static uint32_t tx_commands[CAPTURE_TX_COMMAND_COUNT];
 static buffer_state_t buffer_states[CAPTURE_BUFFER_COUNT];
 
 /** Independent short-lived USB reader hold for each complete frame. */
-#if defined(PICO_RP2350) && PICO_RP2350
 static bool buffer_usb_holds[CAPTURE_BUFFER_COUNT];
-#endif
 
 /** Monotonic source-frame sequence assigned to each completed buffer. */
 static uint32_t buffer_sequences[CAPTURE_BUFFER_COUNT];
@@ -430,9 +430,7 @@ static void apply_sample_rate_trim(void) {
 static unsigned choose_next_fill_buffer(void) {
     for (unsigned i = 0; i < CAPTURE_BUFFER_COUNT; ++i) {
         if (buffer_states[i] == BUFFER_FREE
-#if defined(PICO_RP2350) && PICO_RP2350
             && !buffer_usb_holds[i]
-#endif
         ) {
             return i;
         }
@@ -442,9 +440,7 @@ static unsigned choose_next_fill_buffer(void) {
     uint32_t oldest_age = 0;
     for (unsigned i = 0; i < CAPTURE_BUFFER_COUNT; ++i) {
         if (buffer_states[i] == BUFFER_READY
-#if defined(PICO_RP2350) && PICO_RP2350
             && !buffer_usb_holds[i]
-#endif
         ) {
             const uint32_t age = captured_frames - buffer_sequences[i];
             if (oldest == CAPTURE_BUFFER_COUNT || age > oldest_age) {
@@ -658,7 +654,7 @@ static void load_capture_program(void) {
     pio_sm_restart(capture_pio, capture_sm);
     pio_sm_config config;
     const pio_program_t *program;
-#if defined(PICO_RP2350) && PICO_RP2350
+#if PICO_RP2350 || defined(P2000T_EDGE_CORRECTION)
     const bool use_window_sync =
 #if defined(P2000T_EDGE_CORRECTION)
         true;
@@ -740,9 +736,13 @@ static void initialize_capture_dma_resources(void) {
 
     dma_channel_set_irq1_enabled(capture_rx_dma, true);
     irq_set_exclusive_handler(DMA_IRQ_1, capture_dma_irq);
-    /* Frame-batched reconstruction runs on core 0 after its RX DMA completes,
-       while VGA scanout remains isolated on core 1. */
+#if PICO_RP2040
+    /* Core 0 also services scanvideo's PIO0 IRQ1 at priority 0x40.
+       Let it refill the H/V timing FIFO during the frame command rebuild. */
+    irq_set_priority(DMA_IRQ_1, 0x80);
+#else
     irq_set_priority(DMA_IRQ_1, 0x40);
+#endif
     irq_set_enabled(DMA_IRQ_1, true);
 }
 
@@ -803,9 +803,7 @@ void p2000t_capture_start(void) {
 
     for (unsigned i = 0; i < CAPTURE_BUFFER_COUNT; ++i) {
         buffer_states[i] = BUFFER_FREE;
-#if defined(PICO_RP2350) && PICO_RP2350
         buffer_usb_holds[i] = false;
-#endif
         buffer_sequences[i] = 0;
         buffer_timestamps_us[i] = 0u;
         buffer_diagnostics[i] = (p2000t_reconstruction_diagnostics_t){0};
@@ -903,7 +901,6 @@ int p2000t_capture_acquire_latest_frame(uint32_t *sequence) {
     return latest;
 }
 
-#if defined(PICO_RP2350) && PICO_RP2350
 int p2000t_capture_acquire_latest_frame_for_usb(uint32_t *sequence,
                                                 uint64_t *timestamp_us) {
     hard_assert(sequence != NULL);
@@ -929,7 +926,6 @@ int p2000t_capture_acquire_latest_frame_for_usb(uint32_t *sequence,
     spin_unlock(buffer_lock, saved);
     return latest;
 }
-#endif
 
 void p2000t_capture_release_frame(unsigned buffer_index) {
     hard_assert(buffer_index < CAPTURE_BUFFER_COUNT);
@@ -940,14 +936,12 @@ void p2000t_capture_release_frame(unsigned buffer_index) {
     spin_unlock(buffer_lock, saved);
 }
 
-#if defined(PICO_RP2350) && PICO_RP2350
 void p2000t_capture_release_frame_from_usb(unsigned buffer_index) {
     hard_assert(buffer_index < CAPTURE_BUFFER_COUNT);
     const uint32_t saved = spin_lock_blocking(buffer_lock);
     buffer_usb_holds[buffer_index] = false;
     spin_unlock(buffer_lock, saved);
 }
-#endif
 
 const uint32_t *p2000t_capture_buffer(unsigned buffer_index) {
     hard_assert(buffer_index < CAPTURE_BUFFER_COUNT);

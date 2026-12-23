@@ -1,7 +1,7 @@
 # P2000T VID2VGA Capture
 
 This deliberately small Qt 6 application discovers Raspberry Pi Pico USB CDC
-ports, starts the Pico 2 binary RGB111 screen stream, verifies every frame with
+ports, starts the binary RGB111 screen stream, verifies every frame with
 CRC-32, and displays every 480×240 capture scanline twice as a square-pixel
 480×480 image. It supports lossless PackBits or raw records and can save the
 current frame as a PNG. When the P2000T signal is absent, the viewer reports
@@ -16,7 +16,7 @@ at any zoom. An image larger than the available space also scales to fit.
 **Save PNG** writes the original displayed frame at its native dimensions,
 independent of window zoom.
 
-With Pico 2 firmware v1.0.0, artwork slot 3 displays Beacon and the factory
+With Pico 2 firmware v1.0.1, artwork slot 3 displays Beacon and the factory
 capture mode is Raw two taps with phase, odd-line correction, and rate trim
 all set to zero. The standard firmware build applies EDGE6 correction to
 that mode on both VGA and USB. Settings already saved to the adapter take
@@ -29,7 +29,7 @@ Linux desktop-inspired icon set embedded in the same resource bundle.
 
 When launched, the viewer attempts to connect to the first detected Pico USB
 CDC port and start the selected stream encoding. Manual port refresh and
-connect/disconnect controls remain available. Adapter > Configure Pico 2 opens
+connect/disconnect controls remain available. Adapter > Configure Pico opens
 a modal with exact spin boxes for capture alignment, an artwork selector, an
 independent odd-line sampling-phase correction, and a whole-line sampling-rate
 trim, raw/guarded/sharp reconstruction and Pico 2 126 MHz window policies,
@@ -91,7 +91,7 @@ image, spatial/temporal metrics, firmware correction counters, and result JSON. 
 
 USB stream protocol v4 carries a 64-bit Pico monotonic capture-completion
 timestamp. The viewer accepts both v4/72-byte and legacy v3/64-byte headers
-and shows the timestamp in the status tooltip. It reads the Pico 2 firmware
+and shows the timestamp in the status tooltip. It reads the Pico firmware
 version from the USB startup banner and uses it to reproduce the VGA version
 label and select Amber circuit or Beacon for artwork slot 3. If the banner
 is missing, it uses the viewer version for the label and assumes Amber
@@ -110,10 +110,11 @@ microseconds since Pico startup. The USB stream normally sends every other
 capture, so the frame sequence can skip numbers.
 
 The firmware command `c` starts the recommended PackBits stream, `r` starts a
-raw stream, and `q` returns it to the normal USB console. Streaming is currently
-compiled into the Pico 2 firmware only.
+raw stream, and `q` returns it to the normal USB console. Use a streaming-enabled firmware build for Pico, Pico W or Pico 2.
+On Pico W the default phase is +1. The viewer can use either stream encoding
+on all three boards. PackBits generally gives a higher frame rate on text.
 
-## High-resolution diagnostics
+## High-resolution diagnostics (Pico 2 only)
 
 **Adapter > Record high-resolution diagnostics** records a lossless CSYNC
 timing trace followed by repeated 252 MHz raw RGBS bursts covering up to sixteen
@@ -168,7 +169,7 @@ preparing a self-contained deployment directory:
 
 ```powershell
 gui/packaging/create_windows_installer.ps1 `
-  -Stage dist/viewer -Version 1.0.0 `
+  -Stage dist/viewer -Version 1.0.1 `
   -Output dist/p2000t-vid2vga-capture-windows-setup.exe `
   -WorkDirectory installer-work
 ```

@@ -2,6 +2,15 @@
 
 Notable project changes are recorded here.
 
+## 1.0.1
+
+- Added raw and PackBits USB screen capture for Pico and Pico W. The Windows
+  viewer queues reads during redraws and identifies the connected board.
+- Fixed RP2040 VGA blackouts by giving sync timing priority over capture DMA.
+- Added a Pico W firmware target with sync-aligned two-tap capture, optimized
+  edge correction and a default sampling phase of +1. The wireless chip and
+  its LED stay unused.
+
 ## 1.0.0
 
 - Made corrected two-tap capture the Pico 2 factory mode, with phase,

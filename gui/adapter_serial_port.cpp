@@ -109,6 +109,24 @@ QStringList picoSerialPorts() {
 struct AdapterSerialPort::Implementation {
     HANDLE handle = INVALID_HANDLE_VALUE;
     QString name;
+    struct ReadSlot {
+        OVERLAPPED request = {};
+        std::array<char, 8192> input;
+        bool posted = false;
+
+        bool post(HANDLE handle) {
+            ResetEvent(request.hEvent);
+            DWORD received = 0;
+            posted = ReadFile(handle, input.data(),
+                              static_cast<DWORD>(input.size()), &received,
+                              &request) || GetLastError() == ERROR_IO_PENDING;
+            return posted;
+        }
+    };
+    // Keep reads queued while Qt paints or handles a slow filesystem event.
+    // Read results must be consumed in submission order.
+    std::array<ReadSlot, 8> reads;
+    size_t next = 0;
 };
 
 AdapterSerialPort::AdapterSerialPort()
@@ -123,7 +141,8 @@ bool AdapterSerialPort::open(const QString &portName) {
     const QString path = QStringLiteral("\\\\.\\") + portName;
     implementation_->handle = CreateFileW(
         reinterpret_cast<LPCWSTR>(path.utf16()),
-        GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+        FILE_FLAG_OVERLAPPED, nullptr);
     if (implementation_->handle == INVALID_HANDLE_VALUE) {
         return false;
     }
@@ -153,7 +172,7 @@ bool AdapterSerialPort::open(const QString &portName) {
     }
 
     COMMTIMEOUTS timeouts = {};
-    timeouts.ReadIntervalTimeout = MAXDWORD;
+    timeouts.ReadTotalTimeoutConstant = 8;
     timeouts.WriteTotalTimeoutConstant = 500;
     if (!SetCommTimeouts(implementation_->handle, &timeouts)) {
         close();
@@ -161,12 +180,34 @@ bool AdapterSerialPort::open(const QString &portName) {
     }
     PurgeComm(implementation_->handle, PURGE_RXCLEAR | PURGE_TXCLEAR);
     EscapeCommFunction(implementation_->handle, SETDTR);
+    implementation_->next = 0;
+    for (auto &read : implementation_->reads) {
+        read.request = {};
+        read.request.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!read.request.hEvent || !read.post(implementation_->handle)) {
+            close();
+            return false;
+        }
+    }
     implementation_->name = portName;
     return true;
 }
 
 void AdapterSerialPort::close() {
     if (implementation_->handle != INVALID_HANDLE_VALUE) {
+        CancelIoEx(implementation_->handle, nullptr);
+        for (auto &read : implementation_->reads) {
+            if (read.posted) {
+                DWORD ignored = 0;
+                GetOverlappedResult(implementation_->handle, &read.request,
+                                    &ignored, TRUE);
+                read.posted = false;
+            }
+            if (read.request.hEvent) {
+                CloseHandle(read.request.hEvent);
+                read.request = {};
+            }
+        }
         EscapeCommFunction(implementation_->handle, CLRDTR);
         CloseHandle(implementation_->handle);
         implementation_->handle = INVALID_HANDLE_VALUE;
@@ -189,9 +230,20 @@ bool AdapterSerialPort::write(const QByteArray &data) {
     qsizetype offset = 0;
     while (offset < data.size()) {
         DWORD written = 0;
-        if (!WriteFile(implementation_->handle, data.constData() + offset,
-                       static_cast<DWORD>(data.size() - offset), &written,
-                       nullptr) || written == 0) {
+        OVERLAPPED request = {};
+        request.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!request.hEvent) {
+            return false;
+        }
+        const HANDLE handle = implementation_->handle;
+        const bool sent =
+            WriteFile(handle, data.constData() + offset,
+                      static_cast<DWORD>(data.size() - offset), &written,
+                      &request) ||
+            (GetLastError() == ERROR_IO_PENDING &&
+             GetOverlappedResult(handle, &request, &written, TRUE));
+        CloseHandle(request.hEvent);
+        if (!sent || written == 0) {
             return false;
         }
         offset += static_cast<qsizetype>(written);
@@ -206,29 +258,20 @@ QByteArray AdapterSerialPort::readAvailable(bool *ok) {
         return result;
     }
 
-    std::array<char, 16384> buffer = {};
+    auto &port = *implementation_;
     for (unsigned pass = 0; pass < 16; ++pass) {
-        DWORD errors = 0;
-        COMSTAT status = {};
-        if (!ClearCommError(implementation_->handle, &errors, &status)) {
-            *ok = false;
-            break;
-        }
-        if (status.cbInQue == 0) {
-            break;
-        }
-        const DWORD requested = std::min<DWORD>(
-            status.cbInQue, static_cast<DWORD>(buffer.size()));
         DWORD received = 0;
-        if (!ReadFile(implementation_->handle, buffer.data(), requested,
-                      &received, nullptr)) {
+        auto &read = port.reads[port.next];
+        if (!GetOverlappedResult(port.handle, &read.request, &received, FALSE)) {
+            *ok = GetLastError() == ERROR_IO_INCOMPLETE;
+            break;
+        }
+        result.append(read.input.data(), static_cast<qsizetype>(received));
+        if (!read.post(port.handle)) {
             *ok = false;
             break;
         }
-        if (received == 0) {
-            break;
-        }
-        result.append(buffer.data(), static_cast<qsizetype>(received));
+        port.next = (port.next + 1) % port.reads.size();
     }
     return result;
 }

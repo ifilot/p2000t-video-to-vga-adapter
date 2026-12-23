@@ -10,7 +10,7 @@ an overview of the adapter and how to use it, see the [README](../README.md).
 - Horizontally qualified CSYNC capture
 - 640×480 at 60 Hz RGB444 VGA output
 - USB serial controls and capture statistics
-- Pico 2 USB screen streaming at a target 25 FPS with a Qt 6 viewer
+- USB screen streaming on Pico, Pico W and Pico 2 with a Qt 6 viewer
 - Selectable raw, legacy guarded, sharp guarded, and Pico 2 three-sample
   126 MHz window reconstruction modes for studying transition instability
 - CRC-protected persistence for every Pico 2 reconstruction mode
@@ -33,6 +33,24 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPICO_BOARD=pico
 cmake --build build --parallel
 ```
 
+For the original Pico W (RP2040), use its own board profile. GP25 selects
+the wireless chip. This build leaves the wireless chip and its LED unused.
+In `raw` mode it uses the same sync-aligned two-tap capture and scanline
+edge correction as Pico 2. It skips groups of four settled dots when no
+background transition needs alignment. The serial status should report
+`sync=WAIT edge_repair=on`. The six-sample window modes remain Pico 2 only.
+The Pico W defaults to phase +1 (about 7.94 ns later), odd-line correction
+0 and rate trim 0. This kept page 1 crisp and cleared the remaining glitches
+on page 2 row H on the mirrored DIN prototype. The serial `p` command
+restores the board's default phase. Saved settings still take precedence
+at startup.
+
+```sh
+cmake -S . -B cmake-build-pico-w -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release -DPICO_BOARD=pico_w
+cmake --build cmake-build-pico-w --parallel
+```
+
 For Pico 2, use a separate build directory:
 
 ```sh
@@ -42,6 +60,13 @@ cmake --build cmake-build-pico2 --parallel
 ```
 
 ## USB controls
+
+On RP2040, press `s` twice several seconds apart and compare
+`sync_stall_intervals`. It counts polling intervals in which the VGA
+timing FIFO stalled. A rising count can explain monitor blackouts even
+when the input stays locked and `lost` and `id_gaps` stay constant.
+The VGA timing interrupt has priority over the capture DMA interrupt
+so it can refill the FIFO while capture prepares the next frame.
 
 Connect to the Pico USB serial port and press `h` for help. Useful commands are
 `s` for status, `[`/`]` for vertical position, `,`/`.` for sample phase, and
@@ -59,7 +84,7 @@ screen on VGA. The artwork choices are Green phosphor (`1`), Synthwave (`2`)
 and Beacon (`3`, the default in v1.0.0). Beacon replaces Amber circuit in
 slot 3. Turn the P2000T back on to resume live video.
 
-Pico 2 firmware v1.0.0 defaults to `raw` with phase, odd-line correction
+Pico 2 firmware v1.0.1 defaults to `raw` with phase, odd-line correction
 and rate trim all at zero. This uses the [EDGE6 capture path](edge-flicker-audit.md)
 with sync-aligned two-tap sampling and edge correction on the VGA and USB
 outputs. The original Pico retains its raw phase-zero defaults.
@@ -80,7 +105,7 @@ left-edge compensation allows the existing sample phase to remain unchanged;
 compare both edges and also try `+1` because one divider step is necessarily
 coarser than the calculated ideal correction.
 
-On Pico 2, `c` starts the recommended continuous PackBits screen stream and
+On all three boards, `c` starts the recommended continuous PackBits screen stream and
 `r` starts an uncompressed stream. Press `q` or Escape to stop binary mode and
 return to the console. The alignment and artwork commands remain available
 silently while a binary stream is active, allowing the desktop viewer to
@@ -89,18 +114,22 @@ configure the adapter without interrupting capture. Stream protocol v4 adds a
 viewer also accepts legacy v3 records. Factory reset restores and immediately
 persists the known-good tuple, palette, and artwork in one USB operation.
 
-> [!NOTE]
-> Screen streaming is intentionally excluded from the Pico/RP2040 build
-> for now so its limited SRAM and established VGA timing remain unchanged.
+On RP2040 the USB task holds a completed capture buffer only while packing
+its three 14,400-byte bitplanes. It releases the buffer before compression,
+checksum calculation or transmission. The six scanvideo buffers, 1 KiB CDC
+transmit FIFO and 256-byte PackBits staging area leave room for that snapshot.
+Pico 2 uses its larger scratch area to release the capture buffer sooner.
+The viewer rate depends on screen content, encoding and USB throughput.
+The VGA output still runs at 60 Hz.
 
 ## Advanced viewer tools
 
-Use **Adapter > Configure Pico 2** to adjust alignment, the independent
+Use **Adapter > Configure Pico** to adjust alignment, the independent
 odd-line phase correction, and the horizontal sampling-rate trim; choose the
 two-tap or 126 MHz window reconstruction; choose the no-connection artwork;
 and tune all eight colors.
 
-For capture-quality investigation, **Adapter > Record high-resolution
+On Pico 2, **Adapter > Record high-resolution
 diagnostics** saves a full-frame 63 MHz CSYNC trace and repeated, sync-triggered
 126 MHz raw RGBS bursts without reconstruction or palette conversion. See the
 [diagnostic recording and analysis guide](diagnostics.md).

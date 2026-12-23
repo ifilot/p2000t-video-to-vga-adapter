@@ -36,16 +36,15 @@ add_executable(${FIRMWARE_TARGET}
     ${NO_CONNECTION_IMAGE_ASSEMBLIES}
     p2000t_capture.c
     p2000t_settings.c
+    p2000t_usb_stream.c
     p2000t_video_renderer.c
 )
 
-# RGB111 USB framebuffer streaming is deployed on RP2350 first. Keeping the
-# large snapshot and TinyUSB FIFO out of the Pico build preserves RP2040 SRAM.
+# Only Pico 2 has the PIO2 diagnostics and large window capture scratchpad.
 if(PICO_BOARD STREQUAL "pico2")
     target_sources(${FIRMWARE_TARGET} PRIVATE
         p2000t_diagnostics.c
         p2000t_shared_scratch.c
-        p2000t_usb_stream.c
     )
 endif()
 
@@ -65,6 +64,10 @@ if(PICO_BOARD STREQUAL "pico2")
     pico_generate_pio_header(${FIRMWARE_TARGET}
         ${CMAKE_CURRENT_LIST_DIR}/p2000t_diagnostics.pio
     )
+endif()
+
+# Pico W reuses the WAIT-based sync program with just two samples per dot.
+if(PICO_BOARD STREQUAL "pico2" OR PICO_BOARD STREQUAL "pico_w")
     pico_generate_pio_header(${FIRMWARE_TARGET}
         ${CMAKE_CURRENT_LIST_DIR}/p2000t_window_capture.pio
     )
@@ -86,7 +89,12 @@ target_link_libraries(${FIRMWARE_TARGET} PRIVATE
 )
 
 pico_set_program_version(${FIRMWARE_TARGET} "${PROJECT_VERSION}")
-if(PICO_BOARD STREQUAL "pico2" AND P2000T_WINDOW_CAPTURE_ENABLED)
+if(PICO_BOARD STREQUAL "pico_w")
+    # One 126 MHz tick later stabilizes green-to-magenta transitions.
+    target_compile_definitions(${FIRMWARE_TARGET} PRIVATE P2000T_PICO_W_PHASE=1)
+endif()
+if(PICO_BOARD STREQUAL "pico_w" OR
+   (PICO_BOARD STREQUAL "pico2" AND P2000T_WINDOW_CAPTURE_ENABLED))
     target_compile_definitions(${FIRMWARE_TARGET} PRIVATE P2000T_EDGE_CORRECTION=1)
 endif()
 
@@ -105,15 +113,24 @@ target_compile_definitions(${FIRMWARE_TARGET} PRIVATE
     PICO_SCANVIDEO_DPI_PIXEL_BCOUNT=4
 
     PICO_SCANVIDEO_MAX_SCANLINE_BUFFER_WORDS=323
-    PICO_SCANVIDEO_SCANLINE_BUFFER_COUNT=8
 )
 
 if(PICO_BOARD STREQUAL "pico2")
     target_compile_definitions(${FIRMWARE_TARGET} PRIVATE
+        PICO_SCANVIDEO_SCANLINE_BUFFER_COUNT=8
         CFG_TUD_CDC_RX_BUFSIZE=256
         CFG_TUD_CDC_TX_BUFSIZE=4096
         CFG_TUD_CDC_EP_BUFSIZE=64
         P2000T_WINDOW_CAPTURE_ENABLED=$<BOOL:${P2000T_WINDOW_CAPTURE_ENABLED}>
+    )
+else()
+    # Reserve room for the planar USB frame and scanvideo's heap buffers.
+    target_compile_definitions(${FIRMWARE_TARGET} PRIVATE
+        PICO_SCANVIDEO_SCANLINE_BUFFER_COUNT=6
+        PICO_STDIO_USB_LOW_PRIORITY_IRQ=31
+        CFG_TUD_CDC_RX_BUFSIZE=256
+        CFG_TUD_CDC_TX_BUFSIZE=1024
+        CFG_TUD_CDC_EP_BUFSIZE=64
     )
 endif()
 
@@ -129,6 +146,7 @@ set_source_files_properties(
     firmware.c
     p2000t_capture.c
     p2000t_settings.c
+    p2000t_usb_stream.c
     p2000t_video_renderer.c
     PROPERTIES
     COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic"
@@ -138,7 +156,6 @@ if(PICO_BOARD STREQUAL "pico2")
     set_source_files_properties(
         p2000t_diagnostics.c
         p2000t_shared_scratch.c
-        p2000t_usb_stream.c
         PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic"
     )
 endif()

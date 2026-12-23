@@ -35,7 +35,7 @@ void FrameView::paintEvent(QPaintEvent *) {
     if (frame_.isNull()) {
         painter.setPen(Qt::white);
         painter.drawText(rect(), Qt::AlignCenter,
-                         QStringLiteral("Waiting for Pico 2 capture..."));
+                         QStringLiteral("Waiting for Pico capture..."));
         return;
     }
 

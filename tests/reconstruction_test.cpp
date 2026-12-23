@@ -99,6 +99,18 @@ static bool checkBlackEdges() {
 }
 
 int main() {
+    for (unsigned channel = 0; channel < 4; ++channel) {
+        for (unsigned pattern = 0; pattern < 256; ++pattern) {
+            std::uint32_t samples = 0;
+            for (unsigned bit = 0; bit < 8; ++bit)
+                samples |= ((pattern >> bit) & 1u) << (bit * 4 + channel);
+            if (p2000t_channel_byte(~samples, channel) != pattern ||
+                p2000t_channel_byte(samples, channel) != (pattern ^ 255u)) {
+                std::fputs("USB RGB bitplane packing failed\n", stderr);
+                return 1;
+            }
+        }
+    }
     if (!checkBlackEdges()) {
         std::fputs("Black edge repair failed\n", stderr);
         return 1;

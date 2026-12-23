@@ -14,6 +14,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "p2000t_control_protocol.h"
 #include "p2000t_reconstruction.h"
 
 #ifndef P2000T_WINDOW_CAPTURE_ENABLED
@@ -43,7 +44,7 @@ enum {
     P2000T_MAX_FIRST_VISIBLE_SCANLINE = 73,
     /**< Highest accepted first-visible-line setting. */
 
-    P2000T_DEFAULT_SAMPLE_PHASE = 0,
+    P2000T_DEFAULT_SAMPLE_PHASE = P2000T_CONTROL_DEFAULT_PHASE,
     /**< Default fine sampling phase in nominal 7.94 ns capture ticks. */
     P2000T_MIN_SAMPLE_PHASE = -10,
     /**< Earliest accepted fine sampling phase. */
@@ -179,16 +180,14 @@ int p2000t_capture_acquire_latest_frame(uint32_t *sequence);
  *
  * Unlike the VGA acquisition API, this does not change display ownership.
  * The returned frame may therefore be shared safely with the VGA core while
- * Pico 2 packs an independent USB snapshot.
+ * the streamer prepares its independent USB snapshot.
  *
  * @param sequence Output location for the held frame's sequence number.
  * @param timestamp_us Pico monotonic capture-completion time for that frame.
  * @return Capture-buffer index, or -1 when no complete frame is available.
  */
-#if defined(PICO_RP2350) && PICO_RP2350
 int p2000t_capture_acquire_latest_frame_for_usb(uint32_t *sequence,
                                                 uint64_t *timestamp_us);
-#endif
 
 /**
  * @brief Release a frame previously claimed by the VGA core.
@@ -198,9 +197,7 @@ int p2000t_capture_acquire_latest_frame_for_usb(uint32_t *sequence,
 void p2000t_capture_release_frame(unsigned buffer_index);
 
 /** Release a frame held by p2000t_capture_acquire_latest_frame_for_usb(). */
-#if defined(PICO_RP2350) && PICO_RP2350
 void p2000t_capture_release_frame_from_usb(unsigned buffer_index);
-#endif
 
 /**
  * @brief Return immutable packed RGBS storage for a claimed frame.

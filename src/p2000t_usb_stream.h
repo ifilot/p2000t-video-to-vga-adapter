@@ -8,7 +8,7 @@
 
 /**
  * @file p2000t_usb_stream.h
- * @brief Pico 2 USB framebuffer streaming interface.
+ * @brief USB framebuffer streaming interface for Pico and Pico 2.
  */
 
 #include <stdbool.h>

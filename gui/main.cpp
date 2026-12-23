@@ -5,7 +5,7 @@
 
 /**
  * @file main.cpp
- * @brief Minimal Qt 6 viewer for Pico 2 RGB111 screen captures.
+ * @brief Minimal Qt 6 viewer for Pico RGB111 screen captures.
  */
 
 #include <array>
@@ -575,9 +575,9 @@ class CaptureWindow final : public QMainWindow {
         refreshPorts();
         if (ports_->count() == 0) {
             stream_status_->setText(
-                QStringLiteral("No Pico 2 USB port detected"));
+                QStringLiteral("No Pico USB port detected"));
         } else {
-            stream_status_->setText(QStringLiteral("Connecting to Pico 2…"));
+            stream_status_->setText(QStringLiteral("Connecting to Pico…"));
             QTimer::singleShot(0, this, [this] { connectAdapter(false); });
         }
     }
@@ -613,7 +613,7 @@ class CaptureWindow final : public QMainWindow {
 
         configuration_action_ = adapter->addAction(
             QIcon(QStringLiteral(":/icons/retro/configure.png")),
-            QStringLiteral("&Configure Pico 2..."));
+            QStringLiteral("&Configure Pico..."));
         connect(configuration_action_, &QAction::triggered, this,
                 [this] { openConfigurationDialog(); });
         configuration_action_->setEnabled(false);
@@ -665,7 +665,7 @@ class CaptureWindow final : public QMainWindow {
                 QStringLiteral(
                     "<h3>P2000T VID2VGA Capture %1</h3>"
                     "<p>Live USB capture viewer and configuration utility "
-                    "for the Raspberry Pi Pico 2 P2000T video-to-VGA "
+                    "for the Raspberry Pi Pico or Pico 2 P2000T video-to-VGA "
                     "adapter.</p>"
                     "<p>Copyright &copy; 2026 Ivo Filot</p>"
                     "<p>This program is free software, licensed under the "
@@ -793,6 +793,11 @@ class CaptureWindow final : public QMainWindow {
 #endif
         status.insert(QStringLiteral("connected"), connected_);
         status.insert(QStringLiteral("signal_present"), last_signal_present_);
+        if (connected_ && !awaiting_first_header_) {
+            status.insert(QStringLiteral("board"), boardName());
+            status.insert(QStringLiteral("sequence"), qint64(current_sequence_));
+            status.insert(QStringLiteral("crc_errors"), qint64(crc_errors_));
+        }
         status.insert(QStringLiteral("busy"),
                       lab_experiment_active_ || lab_save_pending_ ||
                           !diagnostic_lab_request_id_.isEmpty());
@@ -996,7 +1001,7 @@ class CaptureWindow final : public QMainWindow {
                     const bool factoryReset = lab_factory_reset_pending_;
                     const bool knownGood =
                         configuration_.phase ==
-                            P2000T_CONTROL_PICO2_DEFAULT_PHASE &&
+                            (pico_w_ ? 1 : P2000T_CONTROL_PICO2_DEFAULT_PHASE) &&
                         configuration_.oddLinePhase ==
                             P2000T_CONTROL_PICO2_DEFAULT_ODD_LINE_PHASE &&
                         configuration_.sampleRateTrim ==
@@ -1134,6 +1139,13 @@ class CaptureWindow final : public QMainWindow {
         return true;
     }
 
+    QString boardName() const {
+        if (pico_w_) {
+            return QStringLiteral("Pico W");
+        }
+        return rp2040_ ? QStringLiteral("Pico") : QStringLiteral("Pico 2");
+    }
+
     void disconnectAdapter() {
         if (lab_experiment_active_) {
             finishLabExperiment(
@@ -1160,6 +1172,8 @@ class CaptureWindow final : public QMainWindow {
         connected_ = false;
         last_signal_present_ = false;
         firmware_version_.clear();
+        rp2040_ = false;
+        pico_w_ = false;
         stream_status_->setToolTip({});
         ports_->setEnabled(true);
         encoding_->setEnabled(true);
@@ -1686,7 +1700,7 @@ class CaptureWindow final : public QMainWindow {
                                               !diagnostic_active_);
         engineering_autotune_action_->setEnabled(connected_ &&
                                                  !diagnostic_active_);
-        diagnostic_action_->setEnabled(connected_ &&
+        diagnostic_action_->setEnabled(!rp2040_ && connected_ &&
                                        !calibration_sweep_active_);
         statusBar()->showMessage(
             success ? QStringLiteral("Codex lab experiment %1 complete")
@@ -2616,7 +2630,7 @@ class CaptureWindow final : public QMainWindow {
         configuration_action_->setEnabled(connected_);
         calibration_sweep_action_->setEnabled(connected_);
         engineering_autotune_action_->setEnabled(connected_);
-        diagnostic_action_->setEnabled(connected_);
+        diagnostic_action_->setEnabled(!rp2040_ && connected_);
         if (!settingsSent) {
             return;
         }
@@ -2716,7 +2730,7 @@ class CaptureWindow final : public QMainWindow {
         configuration_action_->setEnabled(connected_);
         calibration_sweep_action_->setEnabled(connected_);
         engineering_autotune_action_->setEnabled(connected_);
-        diagnostic_action_->setEnabled(connected_);
+        diagnostic_action_->setEnabled(!rp2040_ && connected_);
         if (connected_ && detail.isEmpty()) {
             restartScreenStream();
         }
@@ -2817,6 +2831,9 @@ class CaptureWindow final : public QMainWindow {
     }
 
     QString diagnosticCaptureBlocker() const {
+        if (rp2040_) {
+            return QStringLiteral("High-resolution diagnostics require a Pico 2.");
+        }
         if (configuration_.sampleReconstruction >=
             P2000T_CONTROL_SAMPLE_RECONSTRUCTION_WINDOW_FIRST) {
             return QStringLiteral("Select Raw two taps before recording "
@@ -2824,7 +2841,7 @@ class CaptureWindow final : public QMainWindow {
                                   "sampling buffer.");
         }
         if (configuration_.engineSwitchPending) {
-            return QStringLiteral("Wait for the Pico 2 capture mode to finish "
+            return QStringLiteral("Wait for the Pico capture mode to finish "
                                   "switching before recording diagnostics.");
         }
         return {};
@@ -3132,7 +3149,7 @@ class CaptureWindow final : public QMainWindow {
         disconnectAdapter();
         QMessageBox::warning(
             this, QStringLiteral("Connection lost"),
-            QStringLiteral("The Pico 2 USB connection closed."));
+            QStringLiteral("The Pico USB connection closed."));
     }
 
     void pollSerial() {
@@ -3443,8 +3460,10 @@ class CaptureWindow final : public QMainWindow {
                 return;
             }
             if (awaiting_first_header_) {
-                const auto firmwareVersion = readPicoFirmwareVersion(
-                    receive_buffer_.left(magic_offset));
+                const auto banner = receive_buffer_.left(magic_offset);
+                const auto firmwareVersion = readPicoFirmwareVersion(banner);
+                rp2040_ = banner.contains(" -- RP2040");
+                pico_w_ = banner.contains(" -- RP2040 / Pico W");
                 firmware_version_ = firmwareVersion.toString();
                 beacon_artwork_ = firmwareVersion.isNull()
                                       ? version == P2000T_STREAM_PROTOCOL_VERSION
@@ -3524,7 +3543,7 @@ class CaptureWindow final : public QMainWindow {
                 engineering_autotune_action_->setEnabled(
                     !calibration_sweep_active_ && !diagnostic_active_ &&
                     !lab_experiment_active_);
-                diagnostic_action_->setEnabled(!calibration_sweep_active_ &&
+                diagnostic_action_->setEnabled(!rp2040_ && !calibration_sweep_active_ &&
                                                !diagnostic_active_ &&
                                                !lab_experiment_active_);
                 if (configuration_dialog_ != nullptr) {
@@ -3586,8 +3605,8 @@ class CaptureWindow final : public QMainWindow {
                 stream_status_->setToolTip(
                     firmware_version_.isEmpty()
                         ? QString{}
-                        : QStringLiteral("Pico 2 firmware v%1")
-                              .arg(firmware_version_));
+                        : QStringLiteral("%1 firmware v%2")
+                              .arg(boardName(), firmware_version_));
                 continue;
             }
 
@@ -3686,8 +3705,8 @@ class CaptureWindow final : public QMainWindow {
 
         QString details;
         if (!firmware_version_.isEmpty()) {
-            details = QStringLiteral("Pico 2 firmware v%1\n")
-                          .arg(firmware_version_);
+            details = QStringLiteral("%1 firmware v%2\n")
+                          .arg(boardName(), firmware_version_);
         }
         details += QStringLiteral("Frame %1 · Payload %2 B")
                        .arg(current_sequence_)
@@ -3749,6 +3768,8 @@ class CaptureWindow final : public QMainWindow {
     QByteArray receive_buffer_;
     QImage current_frame_;
     QString firmware_version_;
+    bool rp2040_ = false;
+    bool pico_w_ = false;
     QFile calibration_manifest_;
     QFile autotune_candidates_file_;
     QFile lab_manifest_;

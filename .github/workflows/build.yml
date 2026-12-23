@@ -17,6 +17,7 @@ jobs:
       matrix:
         board:
           - pico
+          - pico_w
           - pico2
 
     steps:
@@ -42,9 +43,10 @@ jobs:
       - name: Prepare ${{ matrix.board }} artifacts
         run: |
           mkdir -p dist
+          board="${{ matrix.board }}"
           for extension in uf2 elf bin hex; do
             cp "build/${{ matrix.board }}/src/p2000t-vid2vga-firmware.${extension}" \
-              "dist/p2000t-vid2vga-${{ matrix.board }}.${extension}"
+              "dist/p2000t-vid2vga-${board//_/-}.${extension}"
           done
 
       - name: Upload ${{ matrix.board }} firmware
@@ -222,6 +224,7 @@ jobs:
         run: |
           for artifact in \
             p2000t-vid2vga-pico.uf2 \
+            p2000t-vid2vga-pico-w.uf2 \
             p2000t-vid2vga-pico2.uf2 \
             p2000t-screentest.bin \
             p2000t-vid2vga-capture-windows.zip \
@@ -239,6 +242,7 @@ jobs:
         run: >-
           gh release create "${GITHUB_REF_NAME}"
           dist/p2000t-vid2vga-pico.uf2
+          dist/p2000t-vid2vga-pico-w.uf2
           dist/p2000t-vid2vga-pico2.uf2
           dist/p2000t-screentest.bin
           dist/p2000t-vid2vga-capture-windows.zip

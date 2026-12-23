@@ -36,6 +36,9 @@ int main() {
             "\r\nP2000T VID2VGA firmware v1.0.0 -- RP2350\r\n"
             "SCREEN mode=binary version=4\r\n") != QVersionNumber(1, 0, 0) ||
         readPicoFirmwareVersion(
+            "\nP2000T VID2VGA firmware v1.0.1 -- RP2040 / Pico W\n") !=
+            QVersionNumber(1, 0, 1) ||
+        readPicoFirmwareVersion(
             "\nP2000T VID2VGA firmware v0.4.1 -- RP2350\n") !=
             QVersionNumber(0, 4, 1) ||
         !readPicoFirmwareVersion("SCREEN mode=binary version=4\n").isNull() ||

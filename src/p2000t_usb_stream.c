@@ -5,7 +5,7 @@
 
 /**
  * @file p2000t_usb_stream.c
- * @brief Non-blocking RGB111 framebuffer streaming for Pico 2.
+ * @brief Non-blocking RGB111 framebuffer streaming for Pico and Pico 2.
  */
 
 #include "p2000t_usb_stream.h"
@@ -23,21 +23,25 @@
 #include "pico/stdlib.h"
 #include "tusb.h"
 
-#if defined(P2000T_EDGE_CORRECTION)
+#if PICO_RP2040
+#include "hardware/structs/nvic.h"
+#endif
+
+#if PICO_RP2350 && defined(P2000T_EDGE_CORRECTION)
 #include "p2000t_shared_scratch.h"
 _Static_assert((unsigned)P2000T_CAPTURE_WORDS_PER_FRAME <=
                    (unsigned)P2000T_DIAGNOSTIC_TIMING_WORD_COUNT,
                "USB snapshot must fit idle window scratch");
 #endif
 
-#if !defined(PICO_RP2350) || !PICO_RP2350
-#error "The framebuffer streamer is intentionally built only for Pico 2"
-#endif
-
 enum {
     STREAM_SEQUENCE_STEP = 2,
     STREAM_TX_SERVICE_BUDGET = 1024,
+#if PICO_RP2040
+    STREAM_PACKBITS_STAGING_SIZE = 256,
+#else
     STREAM_PACKBITS_STAGING_SIZE = 1024,
+#endif
 };
 
 _Static_assert((unsigned)P2000T_STREAM_WIDTH == (unsigned)P2000T_CAPTURE_WIDTH,
@@ -157,6 +161,25 @@ pack_rgb111_frame(const uint32_t *capture,
                 word_index + 1u < P2000T_CAPTURE_WORDS_PER_LINE;
             const uint32_t next_word =
                 has_next_word ? source[word_index + 1u] : 0u;
+            const unsigned output = row_offset + word_index;
+#if PICO_RP2040
+            /* Release the capture slot promptly. Only unequal pairs can
+               contribute to the ambiguity count in raw mode. */
+            if (reconstruction_mode == P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW) {
+                red_plane[output] = p2000t_channel_byte(raw_word, P2000T_RED_CHANNEL);
+                green_plane[output] = p2000t_channel_byte(raw_word, P2000T_GREEN_CHANNEL);
+                blue_plane[output] = p2000t_channel_byte(raw_word, P2000T_BLUE_CHANNEL);
+                if (((raw_word ^ (raw_word >> 4u)) & 0x0f0f0f0fu) != 0u) {
+                    for (unsigned dot = 0; dot < 4u; ++dot) {
+                        const uint8_t selected = p2000t_guarded_tap_from_words(
+                            raw_word, next_word, dot, has_next_word);
+                        diagnostics->ambiguous_samples +=
+                            selected != p2000t_packed_sample(raw_word, dot * 2u + 1u);
+                    }
+                }
+                continue;
+            }
+#endif
             uint8_t red = 0u;
             uint8_t green = 0u;
             uint8_t blue = 0u;
@@ -205,7 +228,6 @@ pack_rgb111_frame(const uint32_t *capture,
                                       ? 1u
                                       : 0u));
             }
-            const unsigned output = row_offset + word_index;
             red_plane[output] = red;
             green_plane[output] = green;
             blue_plane[output] = blue;
@@ -381,7 +403,7 @@ static void begin_available_frame(bool signal_present,
         };
     }
     const uint32_t *source = p2000t_capture_buffer((unsigned)buffer_index);
-#if defined(P2000T_EDGE_CORRECTION)
+#if PICO_RP2350 && defined(P2000T_EDGE_CORRECTION)
     /* Packing can exceed one source period. Release the capture slot after
        a short copy so VGA can consume every frame. Only core 0 can request
        a mode switch or start diagnostics, which stops streaming. An IRQ
@@ -532,7 +554,17 @@ void p2000t_usb_stream_service(bool signal_present,
         if (count > budget) {
             count = budget;
         }
+#if PICO_RP2040
+        /* stdio_usb runs tud_task in a background IRQ. Do not let it
+           advance the same CDC endpoint during a write. Keep VGA, DMA and
+           USB hardware interrupts enabled and preserve pending USB work. */
+        const uint32_t worker = 1u << PICO_STDIO_USB_LOW_PRIORITY_IRQ;
+        nvic_hw->icer = worker;
+#endif
         const uint32_t written = tud_cdc_write(source, (uint32_t)count);
+#if PICO_RP2040
+        nvic_hw->iser = worker;
+#endif
         if (written == 0u) {
             break;
         }
@@ -596,7 +628,13 @@ void p2000t_usb_stream_service(bool signal_present,
             }
         }
     }
+#if PICO_RP2040
+    nvic_hw->icer = 1u << PICO_STDIO_USB_LOW_PRIORITY_IRQ;
+#endif
     tud_cdc_write_flush();
+#if PICO_RP2040
+    nvic_hw->iser = 1u << PICO_STDIO_USB_LOW_PRIORITY_IRQ;
+#endif
 }
 
 void p2000t_usb_stream_get_stats(p2000t_usb_stream_stats_t *stats) {

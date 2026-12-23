@@ -3,7 +3,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(p2000t_vid2vga_capture VERSION 1.0.0 LANGUAGES CXX)
+project(p2000t_vid2vga_capture VERSION 1.0.1 LANGUAGES CXX)
 
 file(WRITE "${CMAKE_BINARY_DIR}/package-version.txt" "${PROJECT_VERSION}\n")
 
@@ -100,6 +100,14 @@ if(BUILD_TESTING)
             -Wall -Wextra -Wpedantic)
     endif()
     add_test(NAME guarded-second-tap COMMAND p2000t-reconstruction-test)
+
+    add_executable(p2000t-reconstruction-rp2040-test
+        ../tests/reconstruction_test.cpp)
+    target_include_directories(p2000t-reconstruction-rp2040-test PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/../src)
+    target_compile_definitions(p2000t-reconstruction-rp2040-test PRIVATE
+        PICO_RP2040=1)
+    add_test(NAME rp2040-edge-repair COMMAND p2000t-reconstruction-rp2040-test)
 
     add_executable(p2000t-configuration-protocol-test
         ../tests/configuration_protocol_test.cpp

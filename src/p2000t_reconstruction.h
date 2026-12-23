@@ -206,6 +206,14 @@ static inline uint32_t p2000t_reconstruct_window_group_direct(
     return output;
 }
 
+/** Gather one active-low channel from eight RGBS samples, oldest bit first. */
+static inline uint8_t p2000t_channel_byte(uint32_t samples, unsigned channel) {
+    uint32_t bits = (~samples >> channel) & 0x11111111u;
+    bits = (bits | (bits >> 3u)) & 0x03030303u;
+    bits = (bits | (bits >> 6u)) & 0x000f000fu;
+    return (uint8_t)(bits | (bits >> 12u));
+}
+
 /** Return one chronological four-bit sample from a packed capture word. */
 static inline uint8_t p2000t_packed_sample(uint32_t word, unsigned sample) {
     return (uint8_t)(word >> (28u - sample * 4u)) & 0x0fu;
@@ -263,6 +271,17 @@ static inline void p2000t_repair_black_edges(uint32_t *line, unsigned words,
             x += 6u;
             continue;
         }
+#if PICO_RP2040
+        /* Four settled pairs need no transient repair. A background start
+           inside this non-black word would require at least four of the ten
+           preceding black samples in the previous word. A start at the next
+           boundary requires a whole black word, handled above. */
+        if (offset == 0u && (((word >> 4u) ^ word) & 0x0f0f0f0fu) == 0u &&
+            (line[x / 8u - 1u] & 0xffffu) != 0x1111u * black) {
+            x += 6u;
+            continue;
+        }
+#endif
         const uint8_t first = p2000t_packed_sample(word, offset);
         const uint8_t right = p2000t_packed_sample(word, offset + 1u);
         if (right == black) {

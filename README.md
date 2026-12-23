@@ -17,17 +17,17 @@ any 5 V USB supply.
   switch on.
 - **Crisp, steady picture:** the P2000T screen is captured and shown on the
   monitor at 640×480, 60 Hz.
-- **Pico or Pico 2:** ready-made firmware is available for both boards.
+- **Board support** includes Pico, Pico W and Pico 2.
 - **Friendly "no signal" screen:** when the P2000T is switched off, the monitor
   shows one of three designs (Green phosphor, Synthwave or Beacon) instead of
   going blank.
-- **Status light:** the Pico's LED breathes slowly while it looks for a signal
-  and blinks while it is showing the P2000T picture.
+- **Status light** on Pico and Pico 2 breathes slowly while seeking a signal
+  and blinks during capture. The Pico W LED stays off.
 - **Remembers your settings:** picture position, colours and the chosen
   "no signal" screen are stored on the adapter.
-- **See the P2000T on your PC (Pico 2):** a Windows viewer shows the P2000T
+- **See the P2000T on your PC:** a Windows viewer shows the P2000T
   screen live over USB and saves screenshots.
-- **Easy fine-tuning (Pico 2):** adjust the picture and colours from the viewer,
+- **Easy fine-tuning:** adjust the picture and colours from the viewer,
   or let it tune itself automatically with the screen-test cartridge.
 - **Open hardware:** PCB design files and a 3D-printable enclosure styled after
   the P2000T are included.
@@ -65,20 +65,25 @@ To check or adjust the picture, run the
 ## Downloads
 
 - [Latest Pico firmware](https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest/download/p2000t-vid2vga-pico.uf2)
+- [Latest Pico W firmware](https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest/download/p2000t-vid2vga-pico-w.uf2)
 - [Latest Pico 2 firmware](https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest/download/p2000t-vid2vga-pico2.uf2)
 - [SAA5050 screen-test cartridge](https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest/download/p2000t-screentest.bin)
 - [Latest Windows capture viewer installer](https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest/download/p2000t-vid2vga-capture-windows-setup.exe)
 - [Latest portable Windows capture viewer](https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest/download/p2000t-vid2vga-capture-windows.zip)
 
-## Pico 2 desktop viewer
+## Desktop viewer
+
+USB streaming on the original Pico and Pico W requires firmware v1.0.1 or later.
+Use the Pico W download for its board-specific timing and pin configuration.
+Only one program can use the adapter's serial port at a time.
 
 The Windows viewer shows the P2000T screen live over USB and can save snapshots
-as PNG files. It connects to the first Pico 2 it finds automatically. When no
+as PNG files. It connects to the first Pico it finds automatically. When no
 P2000T signal is present, it shows the same "no signal" screen as the monitor.
 
-Use **Adapter > Configure Pico 2** to adjust the picture alignment, sharpness
+Use **Adapter > Configure Pico** to adjust the picture alignment, sharpness
 and colours, and to choose the "no signal" screen. Changes show up straight
-away. You can undo them, return to the defaults, or save them to the Pico 2 so
+away. You can undo them, return to the defaults, or save them to the Pico so
 they are used the next time it starts.
 
 Install the viewer with the installer, which adds it to the Start menu and
