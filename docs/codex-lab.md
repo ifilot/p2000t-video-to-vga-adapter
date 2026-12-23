@@ -113,11 +113,10 @@ deadline was missed. `result.json` also aggregates those values.
 
 Bridge experiments remain non-persistent. Flash is changed only by an explicit
 `save` or `factory-reset` command or the ordinary configuration UI. Pico 2
-v0.4.1 uses line-sliced `window-late`, phase 0, odd-line +1, and rate trim 0 as
-its power-on and factory default when no valid saved record is present. The
-engine is available in ordinary Pico 2 release builds after whole-screen and
-physical VGA validation. Existing saved settings remain authoritative until an
-explicit `factory-reset`; the original Pico retains raw phase-zero defaults.
+v1.0.0 defaults to `raw` with phase 0, odd-line 0 and rate trim 0 when no
+valid saved record is present. In the standard build, `raw` selects EDGE6
+two-tap capture with scanline edge correction. Existing saved settings take
+precedence. The original Pico retains raw phase-zero defaults.
 
 The transport test can run without hardware: a `status` request still returns
 viewer state, while an experiment is explicitly rejected as unavailable when

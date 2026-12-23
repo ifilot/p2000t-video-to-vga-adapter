@@ -28,8 +28,8 @@ embed_no_connection_image(no_connection_image_green_phosphor
     "assets/no_connection/green_phosphor.idx4")
 embed_no_connection_image(no_connection_image_synthwave
     "assets/no_connection/synthwave.idx4")
-embed_no_connection_image(no_connection_image_amber_circuit
-    "assets/no_connection/amber_circuit.idx4")
+embed_no_connection_image(no_connection_image_beacon
+    "assets/no_connection/beacon.idx4")
 
 add_executable(${FIRMWARE_TARGET}
     firmware.c
@@ -84,6 +84,11 @@ target_link_libraries(${FIRMWARE_TARGET} PRIVATE
     hardware_sync
     hardware_vreg
 )
+
+pico_set_program_version(${FIRMWARE_TARGET} "${PROJECT_VERSION}")
+if(PICO_BOARD STREQUAL "pico2" AND P2000T_WINDOW_CAPTURE_ENABLED)
+    target_compile_definitions(${FIRMWARE_TARGET} PRIVATE P2000T_EDGE_CORRECTION=1)
+endif()
 
 target_compile_definitions(${FIRMWARE_TARGET} PRIVATE
     P2000T_VID2VGA_VERSION="${PROJECT_VERSION}"

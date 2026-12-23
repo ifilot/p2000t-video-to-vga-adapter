@@ -65,9 +65,15 @@ holes = [[-37.975, -30.48], [37.975, -30.48], [-37.975, 30.48], [37.975, 30.48]]
 pico = [-0.125, 0];    // Raspberry Pi Pico centre
 
 // Pico features, relative to the Pico centre: [centre, size]
-usb_slot  = [[0, 0], [8.86, 0]];       // width only; runs from y = 21.035 to the edge
-usb_slot_y = 21.035;
-led_win   = [[-5.70, 20.70], [1.8, 1.2]];
+// Micro-USB receptacle footprint at the height of the plate, measured from the
+// official Raspberry Pi Pico 2 STEP model: a narrow rear tab, then the full-width
+// shell running out past the board edge.
+usb_tab   = [1.94, 20.72];  // half width, rear end (y)
+usb_body  = [3.75, 21.20];  // half width, start of the full-width shell (y)
+usb_clr = 0.6;              // clearance around the tab and at the rear of the shell
+usb_side_clr = 0.85;        // clearance on the sides of the shell
+usb_corner_r = 1.5;         // rounded rear corners of the slot (keeps the web to the LED)
+led_win   = [[-5.70, 20.70], 1.8];   // round LED window: [centre, diameter]
 boot_win  = [[-3.50, 13.50], [5.2, 6.25]];
 rp_win    = [[ 0.00, -0.50], [11.0, 11.0]];
 pico_size = [21, 51];
@@ -145,6 +151,28 @@ module window(c, s, z0, ch) {
     }
 }
 
+// round window with a 45 degree chamfer on the top edge
+module round_window(c, d, z0, ch) {
+    translate([c[0], c[1], 0]) {
+        translate([0, 0, z0]) cylinder(d = d, h = tray_h - z0 + 1);
+        translate([0, 0, tray_h - ch]) cylinder(d1 = d, d2 = d + 2 * ch + 2, h = ch + 1);
+    }
+}
+
+// slot over the micro-USB receptacle, open towards the board edge
+module usb_slot() {
+    hw = usb_body[0] + usb_side_clr;
+    y0 = usb_body[1] - usb_clr;
+    translate([pico[0], pico[1], 0]) linear_extrude(tray_h + 1) {
+        // rear tab
+        translate([-usb_tab[0] - usb_clr, usb_tab[1] - usb_clr])
+            square([2 * (usb_tab[0] + usb_clr), usb_body[1] - usb_tab[1] + usb_clr + 1]);
+        // shell, rounded at the rear and running out past the plate edge
+        translate([-hw, y0]) offset(r = usb_corner_r) offset(delta = -usb_corner_r)
+            square([2 * hw, 20]);
+    }
+}
+
 module top() {
     difference() {
         union() {
@@ -160,10 +188,9 @@ module top() {
         // Pico pocket and USB slot
         translate([pico[0] - pico_size[0] / 2, pico[1] - pico_size[1] / 2, plate_z - eps])
             cube([pico_size[0], pico_size[1], pocket_depth + eps]);
-        translate([pico[0] - usb_slot[1][0] / 2, pico[1] + usb_slot_y, 0])
-            cube([usb_slot[1][0], 20, tray_h + 1]);
+        usb_slot();
         // windows
-        window(pico + led_win[0], led_win[1], plate_z, led_chamfer);
+        round_window(pico + led_win[0], led_win[1], plate_z, led_chamfer);
         window(pico + boot_win[0], boot_win[1], plate_z, win_chamfer);
         window(pico + rp_win[0], rp_win[1], plate_z, win_chamfer);
         window(sw_win[0], sw_win[1], plate_z - 1, win_chamfer);
@@ -185,7 +212,7 @@ module original(name) {
 }
 
 if (part == "bottom") bottom();
-else if (part == "top") translate([0, 0, tray_h]) mirror([0, 0, 1]) top();   // plate on the bed
+else if (part == "top") translate([0, 0, tray_h]) rotate([180, 0, 0]) top();   // plate on the bed (turned over, not mirrored)
 else if (part == "assembly") {
     color([0.80, 0.78, 0.72]) bottom();
     color([0.20, 0.21, 0.23]) top();

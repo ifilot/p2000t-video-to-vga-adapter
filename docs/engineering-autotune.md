@@ -22,6 +22,9 @@ of every control:
 Raw reconstruction is mandatory during this experiment. A reconstruction mode
 which duplicates samples can reduce temporal differences simply by discarding
 horizontal information; such a blurred image must not win a sampling test.
+On the standard Pico 2 firmware v1.0.0 build, raw mode includes the same
+EDGE6 scanline correction used for VGA output. The score reflects the frames
+that the firmware sends over USB.
 
 The successful settings remain active but are not saved to flash. Canceling,
 disconnecting, or encountering an error restores phase, rate trim, odd-line

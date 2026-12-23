@@ -44,7 +44,7 @@ phase_delay_loop_16:
     pull block
     mov x, osr
 
-sample_source_dot_16:
+public sample_source_dot_16:
     in pins, 4
     in pins, 4
     in pins, 4 [7]
@@ -102,7 +102,7 @@ phase_delay_loop_17:
     pull block
     mov x, osr
 
-sample_source_dot_17:
+public sample_source_dot_17:
     in pins, 4
     in pins, 4
     in pins, 4 [7]

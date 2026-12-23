@@ -246,6 +246,12 @@ static unsigned horizontal_offset = P2000T_DEFAULT_HORIZONTAL_OFFSET;
  */
 static bool timing_is_locked(uint64_t now, uint64_t last_frame_time,
                              uint32_t frame_period, unsigned capture_engine) {
+#if defined(P2000T_EDGE_CORRECTION)
+    /* A DMA completion can fall between reading the clock and taking the
+       lock. Do not underflow the unsigned age in that case. */
+    if (now < last_frame_time)
+        now = last_frame_time;
+#endif
     uint32_t maximum_period = MAXIMUM_FRAME_PERIOD_US;
 #if defined(PICO_RP2350) && PICO_RP2350
     if (capture_engine == P2000T_CAPTURE_ENGINE_WINDOWED) {
@@ -329,7 +335,9 @@ static void update_tx_commands(void) {
                    HORIZONTAL_SYNC_QUALIFICATION_TICKS +
                    (int)horizontal_offset * CAPTURE_TICKS_PER_SOURCE_DOT +
                    sample_phase
-#if defined(PICO_RP2350) && PICO_RP2350
+#if defined(P2000T_EDGE_CORRECTION)
+                   + WINDOW_CENTER_ALIGNMENT_TICKS
+#elif defined(PICO_RP2350) && PICO_RP2350
                    + (active_capture_engine == P2000T_CAPTURE_ENGINE_WINDOWED
                           ? WINDOW_CENTER_ALIGNMENT_TICKS
                           : 0)
@@ -453,6 +461,14 @@ static unsigned choose_next_fill_buffer(void) {
 /** Configure the state machine and RX DMAs for the newly active engine. */
 static void configure_capture_engine(void);
 
+/** Record a complete DMA transfer under buffer_lock. */
+static inline void record_frame_time(uint64_t now) {
+    if (last_frame_time_us != 0u) {
+        last_frame_period_us = (uint32_t)(now - last_frame_time_us);
+    }
+    last_frame_time_us = now;
+}
+
 /**
  * @brief Publish one complete buffer and prepare the active mode for another.
  *
@@ -465,10 +481,10 @@ static void __not_in_flash_func(finish_capture_frame)(
     const uint64_t now = capture_timestamp_us != 0u ? capture_timestamp_us
                                                     : time_us_64();
     const uint32_t saved = spin_lock_blocking(buffer_lock);
-    if (last_frame_time_us != 0u) {
-        last_frame_period_us = (uint32_t)(now - last_frame_time_us);
-    }
-    last_frame_time_us = now;
+#if defined(P2000T_EDGE_CORRECTION)
+    if (capture_timestamp_us == 0u)
+#endif
+        record_frame_time(now);
 
     const unsigned completed = capture_fill_index;
     buffer_diagnostics[completed] = *diagnostics;
@@ -553,6 +569,14 @@ static void __not_in_flash_func(reconstruct_window_line)(
             source[group * 3u], source[group * 3u + 1u],
             source[group * 3u + 2u], lookup, &current_window_diagnostics);
     }
+#if defined(P2000T_EDGE_CORRECTION)
+    if (active_reconstruction_mode ==
+        P2000T_CONTROL_SAMPLE_RECONSTRUCTION_WINDOW_COLOR_EARLY) {
+        const uint8_t black = 0x0fu ^ (1u << P2000T_SYNC_CHANNEL);
+        p2000t_repair_black_edges(destination, P2000T_CAPTURE_WORDS_PER_LINE,
+                                  black);
+    }
+#endif
 }
 
 /** Quiesce capture and defer high-resolution reconstruction to the main loop. */
@@ -569,6 +593,13 @@ static void __not_in_flash_func(service_window_dma_irq)(uint32_t pending) {
     pio_sm_restart(capture_pio, capture_sm);
 
     window_capture_timestamp_us = captured_at_us;
+#if defined(P2000T_EDGE_CORRECTION)
+    /* A fresh frame is already in scratch SRAM. Decoding it may take
+       several VGA frames, during which the last published image is valid. */
+    const uint32_t saved = spin_lock_blocking(buffer_lock);
+    record_frame_time(captured_at_us);
+    spin_unlock(buffer_lock, saved);
+#endif
     window_decode_line = 0u;
     window_decode_pending = true;
 }
@@ -610,6 +641,16 @@ static void initialize_capture_pio_resources(void) {
     }
 }
 
+#if defined(P2000T_EDGE_CORRECTION)
+void __not_in_flash_func(p2000t_copy_edge_line)(uint32_t *destination,
+                                                const uint32_t *source) {
+    for (unsigned i = 0; i < P2000T_CAPTURE_WORDS_PER_LINE; ++i)
+        destination[i] = source[i];
+    p2000t_repair_black_edges(destination, P2000T_CAPTURE_WORDS_PER_LINE,
+                              0x0fu ^ (1u << P2000T_SYNC_CHANNEL));
+}
+#endif
+
 /** Replace the sole PIO1 program while its capture state machine is stopped. */
 static void load_capture_program(void) {
     pio_sm_set_enabled(capture_pio, capture_sm, false);
@@ -618,7 +659,13 @@ static void load_capture_program(void) {
     pio_sm_config config;
     const pio_program_t *program;
 #if defined(PICO_RP2350) && PICO_RP2350
-    if (active_capture_engine == P2000T_CAPTURE_ENGINE_WINDOWED) {
+    const bool use_window_sync =
+#if defined(P2000T_EDGE_CORRECTION)
+        true;
+#else
+        active_capture_engine == P2000T_CAPTURE_ENGINE_WINDOWED;
+#endif
+    if (use_window_sync) {
         program = P2000T_SYNC_PIN == 16 ? &p2000t_window_capture_sync16_program
                                         : &p2000t_window_capture_sync17_program;
         config =
@@ -645,6 +692,22 @@ static void load_capture_program(void) {
                 program->instructions[instruction];
         }
     }
+#if defined(P2000T_EDGE_CORRECTION)
+    if (active_capture_engine == P2000T_CAPTURE_ENGINE_TWO_TAP) {
+        /* Retain WAIT on CSYNC and the middle IN of each triplet. Replacing
+           the outer INs with equally long NOPs preserves the 21-clock dot
+           and sends only two nibbles per dot directly to the capture DMA. */
+        const unsigned dot =
+            P2000T_SYNC_PIN == 16
+                ? p2000t_window_capture_sync16_offset_sample_source_dot_16
+                : p2000t_window_capture_sync17_offset_sample_source_dot_17;
+        for (unsigned tap = dot; tap < dot + 6u; tap += 3u) {
+            capture_pio->instr_mem[tap] = pio_encode_nop();
+            capture_pio->instr_mem[tap + 2u] =
+                pio_encode_nop() | pio_encode_delay(7u);
+        }
+    }
+#endif
     sm_config_set_in_pins(&config, P2000T_INPUT_PIN_BASE);
     sm_config_set_jmp_pin(&config, P2000T_SYNC_PIN);
     sm_config_set_in_shift(&config, false, true, 32);

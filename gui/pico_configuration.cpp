@@ -7,6 +7,8 @@
 
 #include <cstring>
 
+#include "p2000t_stream_protocol.h"
+
 namespace {
 
 quint16 crc16(const char *data, qsizetype length) {
@@ -49,6 +51,26 @@ void storeU32(char *destination, quint32 value) {
 }
 
 } // namespace
+
+QVersionNumber readPicoFirmwareVersion(const QByteArray &startupText) {
+    const QByteArray prefix("\nP2000T VID2VGA firmware v");
+    const qsizetype start = startupText.indexOf(prefix);
+    if (start < 0) {
+        return {};
+    }
+    const qsizetype versionStart = start + prefix.size();
+    const qsizetype versionEnd = startupText.indexOf(" -- ", versionStart);
+    if (versionEnd < 0) {
+        return {};
+    }
+    const auto text = QLatin1StringView(startupText.constData() + versionStart,
+                                        versionEnd - versionStart);
+    qsizetype suffixIndex = 0;
+    const auto version = QVersionNumber::fromString(text, &suffixIndex);
+    return version.segmentCount() == 3 && suffixIndex == text.size()
+               ? version
+               : QVersionNumber{};
+}
 
 QByteArray makePicoControlPacket(quint8 opcode, quint8 argument,
                                  quint32 value) {
@@ -173,7 +195,7 @@ bool decodePicoConfiguration(const QByteArray &payload,
         result.horizontal < P2000T_CONTROL_MIN_HORIZONTAL ||
         result.horizontal > P2000T_CONTROL_MAX_HORIZONTAL ||
         result.horizontal % P2000T_CONTROL_HORIZONTAL_STEP != 0 ||
-        result.artwork >= 3) {
+        result.artwork >= P2000T_STREAM_ARTWORK_COUNT) {
         return false;
     }
     for (const quint16 color : result.palette) {

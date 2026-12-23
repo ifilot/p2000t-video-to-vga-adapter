@@ -473,8 +473,9 @@ module pcb_mock() {
 // ---------------------------------------------------------------------------
 // Print orientations
 module base_print() { translate([0, 0, -z0]) base(); }
-module lid_print() { translate([0, 0, z_top]) mirror([0, 0, 1]) lid(); }
-module key_print() { translate([0, 0, key_top]) mirror([0, 0, 1]) translate([-sw_xy[0], -sw_xy[1], 0]) key(); }
+// turned over with a rotation: mirror() would print a mirror-image part
+module lid_print() { translate([0, 0, z_top]) rotate([180, 0, 0]) lid(); }
+module key_print() { translate([0, 0, key_top]) rotate([180, 0, 0]) translate([-sw_xy[0], -sw_xy[1], 0]) key(); }
 
 lid_col = [0.20, 0.21, 0.23];
 base_col = [0.80, 0.78, 0.72];

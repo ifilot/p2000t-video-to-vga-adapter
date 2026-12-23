@@ -1,3 +1,6 @@
 screentest.bin
 screentest.unsigned.bin
+edgetest.bin
+edgetest.unsigned.bin
+edgepages.dat
 __pycache__/

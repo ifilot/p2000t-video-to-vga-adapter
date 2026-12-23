@@ -32,6 +32,17 @@ int main() {
     static_assert(P2000T_STREAM_LEGACY_HEADER_SIZE == 64);
     static_assert(P2000T_STREAM_CAPTURE_TIMESTAMP_US_OFFSET + 8 ==
                   P2000T_STREAM_HEADER_SIZE);
+    if (readPicoFirmwareVersion(
+            "\r\nP2000T VID2VGA firmware v1.0.0 -- RP2350\r\n"
+            "SCREEN mode=binary version=4\r\n") != QVersionNumber(1, 0, 0) ||
+        readPicoFirmwareVersion(
+            "\nP2000T VID2VGA firmware v0.4.1 -- RP2350\n") !=
+            QVersionNumber(0, 4, 1) ||
+        !readPicoFirmwareVersion("SCREEN mode=binary version=4\n").isNull() ||
+        !readPicoFirmwareVersion(
+            "\nP2000T VID2VGA firmware v1.0x.0 -- RP2350\n").isNull()) {
+        return 1;
+    }
     const QByteArray packet = makePicoControlPacket(P2000T_CONTROL_SET_PHASE, 0,
                                                     static_cast<quint32>(-7));
     assert(packet.size() == P2000T_CONTROL_PACKET_SIZE);

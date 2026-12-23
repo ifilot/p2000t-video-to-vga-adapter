@@ -38,7 +38,6 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
-#include <QPainter>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -56,15 +55,18 @@
 #include "codex_lab_bridge.h"
 #include "configuration_dialog.h"
 #include "engineering_autotune.h"
+#include "frame_view.h"
 #include "no_signal_screen.h"
 #include "p2000t_diagnostic_protocol.h"
 #include "p2000t_packbits.h"
 #include "p2000t_stream_protocol.h"
 #include "pico_configuration.h"
+#include "stream_metrics.h"
 
 namespace {
 
 constexpr qsizetype kMaximumPayloadSize = 65536;
+constexpr qsizetype kMaximumStartupTextSize = 8192;
 
 quint16 loadU16(const char *data) {
     const auto *bytes = reinterpret_cast<const unsigned char *>(data);
@@ -226,7 +228,7 @@ class DiagnosticCaptureDialog final : public QDialog {
             QStringLiteral(
                 "The Pico 2 will first record a 63 MHz CSYNC timing trace, "
                 "then repeatedly sample the conditioned RGBS inputs at "
-                "126 MHz. Records are saved losslessly with their original "
+                "252 MHz. Records are saved losslessly with their original "
                 "PIO word packing and CRC-32."),
             this);
         intro->setWordWrap(true);
@@ -428,7 +430,7 @@ class EngineeringAutotuneDialog final : public QDialog {
         auto *intro = new QLabel(
             QStringLiteral(
                 "Display the supplied SAA5050 engineering screen and leave "
-                "it unchanged. The viewer will use sharp raw reconstruction, "
+                "it unchanged. The viewer will use raw two-tap capture, "
                 "exhaustively tune sample phase and line-rate trim, tune the "
                 "odd-line phase separately, and validate the winner. It "
                 "scores temporal changes and one-dot color transients. The "
@@ -500,44 +502,6 @@ class EngineeringAutotuneDialog final : public QDialog {
     QLabel *estimate_ = nullptr;
 };
 
-class FrameView final : public QWidget {
-  public:
-    explicit FrameView(QWidget *parent = nullptr) : QWidget(parent) {
-        setMinimumSize(480, 480);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    }
-
-    void setFrame(const QImage &frame) {
-        frame_ = frame;
-        update();
-    }
-
-    QSize sizeHint() const override {
-        return QSize(720, 720);
-    }
-
-  protected:
-    void paintEvent(QPaintEvent *) override {
-        QPainter painter(this);
-        painter.fillRect(rect(), Qt::black);
-        if (frame_.isNull()) {
-            painter.setPen(Qt::white);
-            painter.drawText(rect(), Qt::AlignCenter,
-                             QStringLiteral("Waiting for Pico 2 capture..."));
-            return;
-        }
-        const QSize target = frame_.size().scaled(size(), Qt::KeepAspectRatio);
-        const QRect destination(QPoint((width() - target.width()) / 2,
-                                       (height() - target.height()) / 2),
-                                target);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-        painter.drawImage(destination, frame_);
-    }
-
-  private:
-    QImage frame_;
-};
-
 class CaptureWindow final : public QMainWindow {
   public:
     CaptureWindow() {
@@ -570,6 +534,16 @@ class CaptureWindow final : public QMainWindow {
 
         createMenus();
 
+        stream_status_ = new QLabel(statusBar());
+        stream_status_->setTextFormat(Qt::PlainText);
+        statusBar()->addWidget(stream_status_, 1);
+        stream_metrics_ = new StreamMetrics(statusBar());
+        statusBar()->addPermanentWidget(stream_metrics_);
+        stream_metrics_->hide();
+        stream_status_timer_.setInterval(StreamMetrics::SampleIntervalMs);
+        connect(&stream_status_timer_, &QTimer::timeout, this,
+                [this] { refreshStreamStatus(); });
+
         poll_timer_.setInterval(2);
         connect(&poll_timer_, &QTimer::timeout, this, [this] { pollSerial(); });
         calibration_ack_timer_.setSingleShot(true);
@@ -600,11 +574,10 @@ class CaptureWindow final : public QMainWindow {
 
         refreshPorts();
         if (ports_->count() == 0) {
-            statusBar()->showMessage(
+            stream_status_->setText(
                 QStringLiteral("No Pico 2 USB port detected"));
         } else {
-            statusBar()->showMessage(
-                QStringLiteral("Pico detected; connecting automatically..."));
+            stream_status_->setText(QStringLiteral("Connecting to Pico 2…"));
             QTimer::singleShot(0, this, [this] { connectAdapter(false); });
         }
     }
@@ -672,10 +645,15 @@ class CaptureWindow final : public QMainWindow {
         diagnostic_action_ = adapter->addAction(
             QStringLiteral("Record high-resolution &diagnostics..."));
         diagnostic_action_->setToolTip(QStringLiteral(
-            "Record raw 126 MHz RGBS bursts and a CSYNC timing trace"));
+            "Record raw 252 MHz RGBS bursts and a CSYNC timing trace"));
         connect(diagnostic_action_, &QAction::triggered, this,
                 [this] { startDiagnosticCapture(); });
         diagnostic_action_->setEnabled(false);
+
+        auto *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
+        auto *fit = viewMenu->addAction(QStringLiteral("&Fit to window"));
+        fit->setCheckable(true);
+        connect(fit, &QAction::toggled, view_, &FrameView::setFitToWindow);
 
         auto *help = menuBar()->addMenu(QStringLiteral("&Help"));
         auto *about =
@@ -799,6 +777,10 @@ class CaptureWindow final : public QMainWindow {
         status.insert(QStringLiteral("protocol"), 1);
         status.insert(QStringLiteral("host_version"),
                       QStringLiteral(P2000T_VIEWER_VERSION));
+        if (!firmware_version_.isEmpty()) {
+            status.insert(QStringLiteral("firmware_version"),
+                          firmware_version_);
+        }
         status.insert(QStringLiteral("updated_utc"),
                       QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
         status.insert(QStringLiteral("host_pid"),
@@ -1105,7 +1087,7 @@ class CaptureWindow final : public QMainWindow {
         }
         const QString port = ports_->currentText();
         if (port.isEmpty() || !serial_.open(port)) {
-            statusBar()->showMessage(
+            stream_status_->setText(
                 QStringLiteral("Could not open %1").arg(port));
             if (reportError) {
                 QMessageBox::critical(
@@ -1116,8 +1098,9 @@ class CaptureWindow final : public QMainWindow {
         }
         connected_ = true;
         last_signal_present_ = false;
+        awaiting_first_header_ = true;
+        configuration_ = PicoConfiguration{};
         receive_buffer_.clear();
-        frame_count_ = 0;
         crc_errors_ = 0;
         byte_count_ = 0;
         rate_timer_.restart();
@@ -1129,8 +1112,10 @@ class CaptureWindow final : public QMainWindow {
         engineering_autotune_action_->setEnabled(false);
         diagnostic_action_->setEnabled(false);
         poll_timer_.start();
-        statusBar()->showMessage(
-            QStringLiteral("Initializing %1...").arg(port));
+        stream_status_timer_.start();
+        statusBar()->clearMessage();
+        stream_status_->setText(
+            QStringLiteral("Waiting for video · %1").arg(port));
 
         // Opening CDC asserts DTR. Allow the firmware's connection banner to
         // finish before selecting its one-character binary screen command.
@@ -1169,9 +1154,13 @@ class CaptureWindow final : public QMainWindow {
             serial_.write(QByteArray(1, 'q'));
         }
         poll_timer_.stop();
+        stream_status_timer_.stop();
+        stream_metrics_->reset();
         serial_.close();
         connected_ = false;
         last_signal_present_ = false;
+        firmware_version_.clear();
+        stream_status_->setToolTip({});
         ports_->setEnabled(true);
         encoding_->setEnabled(true);
         connect_->setText(QStringLiteral("Connect"));
@@ -1182,7 +1171,8 @@ class CaptureWindow final : public QMainWindow {
         calibration_sweep_action_->setEnabled(false);
         engineering_autotune_action_->setEnabled(false);
         diagnostic_action_->setEnabled(false);
-        statusBar()->showMessage(QStringLiteral("Disconnected"));
+        statusBar()->clearMessage();
+        stream_status_->setText(QStringLiteral("Disconnected"));
     }
 
     bool sendControl(const QByteArray &packets) {
@@ -1238,7 +1228,7 @@ class CaptureWindow final : public QMainWindow {
         if (lab_experiment_active_) {
             return;
         }
-        ConfigurationDialog dialog(configuration_, this);
+        ConfigurationDialog dialog(configuration_, beacon_artwork_, this);
         configuration_dialog_ = &dialog;
         connect(&dialog, &ConfigurationDialog::configurationChanged, this,
                 [this](const PicoConfiguration &configuration) {
@@ -2826,7 +2816,27 @@ class CaptureWindow final : public QMainWindow {
         }
     }
 
+    QString diagnosticCaptureBlocker() const {
+        if (configuration_.sampleReconstruction >=
+            P2000T_CONTROL_SAMPLE_RECONSTRUCTION_WINDOW_FIRST) {
+            return QStringLiteral("Select Raw two taps before recording "
+                                  "diagnostics. Window capture uses the same "
+                                  "sampling buffer.");
+        }
+        if (configuration_.engineSwitchPending) {
+            return QStringLiteral("Wait for the Pico 2 capture mode to finish "
+                                  "switching before recording diagnostics.");
+        }
+        return {};
+    }
+
     void startLabDiagnosticCapture(const CodexLabRequest &request) {
+        const QString blocker = diagnosticCaptureBlocker();
+        if (!blocker.isEmpty()) {
+            respondToLabRequest(request.id, false, QStringLiteral("unavailable"),
+                                blocker);
+            return;
+        }
         QDir root(lab_bridge_.rootDirectory());
         const QString relativeDirectory =
             QStringLiteral("diagnostics/%1").arg(request.id);
@@ -2920,6 +2930,7 @@ class CaptureWindow final : public QMainWindow {
         diagnostic_cancel_requested_ = false;
         diagnostic_lab_request_id_ = request.id;
         diagnostic_active_ = true;
+        stream_metrics_->reset();
         configuration_action_->setEnabled(false);
         calibration_sweep_action_->setEnabled(false);
         engineering_autotune_action_->setEnabled(false);
@@ -2956,6 +2967,12 @@ class CaptureWindow final : public QMainWindow {
                 this, QStringLiteral("No P2000T signal"),
                 QStringLiteral("A stable P2000T source image is required "
                                "before recording diagnostics."));
+            return;
+        }
+        const QString blocker = diagnosticCaptureBlocker();
+        if (!blocker.isEmpty()) {
+            QMessageBox::warning(this, QStringLiteral("Diagnostics unavailable"),
+                                 blocker);
             return;
         }
         DiagnosticCaptureDialog dialog(configuration_, this);
@@ -3077,6 +3094,7 @@ class CaptureWindow final : public QMainWindow {
         diagnostic_guard_sequence_ = 0u;
         diagnostic_cancel_requested_ = false;
         diagnostic_active_ = true;
+        stream_metrics_->reset();
         configuration_action_->setEnabled(false);
         calibration_sweep_action_->setEnabled(false);
         engineering_autotune_action_->setEnabled(false);
@@ -3391,19 +3409,20 @@ class CaptureWindow final : public QMainWindow {
         while (true) {
             const qsizetype magic_offset = receive_buffer_.indexOf(magic);
             if (magic_offset < 0) {
-                if (receive_buffer_.size() > 3) {
-                    receive_buffer_.remove(0, receive_buffer_.size() - 3);
+                const qsizetype keep = awaiting_first_header_
+                                           ? kMaximumStartupTextSize
+                                           : magic.size() - 1;
+                if (receive_buffer_.size() > keep) {
+                    receive_buffer_.remove(0, receive_buffer_.size() - keep);
                 }
                 return;
             }
-            if (magic_offset != 0) {
-                receive_buffer_.remove(0, magic_offset);
-            }
-            if (receive_buffer_.size() < P2000T_STREAM_LEGACY_HEADER_SIZE) {
+            const qsizetype available = receive_buffer_.size() - magic_offset;
+            if (available < P2000T_STREAM_LEGACY_HEADER_SIZE) {
                 return;
             }
 
-            const char *header = receive_buffer_.constData();
+            const char *header = receive_buffer_.constData() + magic_offset;
             const quint8 version = static_cast<quint8>(header[4]);
             const quint8 encoding = static_cast<quint8>(header[5]);
             const quint16 flags = loadU16(&header[6]);
@@ -3417,11 +3436,24 @@ class CaptureWindow final : public QMainWindow {
                 (version == P2000T_STREAM_PROTOCOL_VERSION &&
                  header_size == P2000T_STREAM_HEADER_SIZE);
             if (!supported_header) {
-                receive_buffer_.remove(0, 1);
+                receive_buffer_.remove(0, magic_offset + 1);
                 continue;
             }
-            if (receive_buffer_.size() < header_size) {
+            if (available < header_size) {
                 return;
+            }
+            if (awaiting_first_header_) {
+                const auto firmwareVersion = readPicoFirmwareVersion(
+                    receive_buffer_.left(magic_offset));
+                firmware_version_ = firmwareVersion.toString();
+                beacon_artwork_ = firmwareVersion.isNull()
+                                      ? version == P2000T_STREAM_PROTOCOL_VERSION
+                                      : firmwareVersion.majorVersion() >= 1;
+                awaiting_first_header_ = false;
+            }
+            if (magic_offset != 0) {
+                receive_buffer_.remove(0, magic_offset);
+                header = receive_buffer_.constData();
             }
             const quint32 payload_size = loadU32(&header[24]);
             const quint32 expected_crc = loadU32(&header[28]);
@@ -3461,9 +3493,9 @@ class CaptureWindow final : public QMainWindow {
                 (flags & P2000T_STREAM_FLAG_CONFIGURATION_STATE) != 0u;
             if (configuration_record) {
                 const bool valid_configuration_header =
-                    supported_header &&
-                    payload_size == P2000T_CONFIGURATION_STATE_SIZE &&
-                    uncompressed_size == P2000T_CONFIGURATION_STATE_SIZE;
+                    (payload_size == P2000T_CONFIGURATION_STATE_SIZE ||
+                     payload_size == P2000T_CONFIGURATION_STATE_LEGACY_SIZE) &&
+                    uncompressed_size == payload_size;
                 if (!valid_configuration_header) {
                     receive_buffer_.remove(0, 1);
                     continue;
@@ -3505,13 +3537,11 @@ class CaptureWindow final : public QMainWindow {
             const quint16 required_flags = P2000T_STREAM_FLAG_PLANAR_RGB111 |
                                            P2000T_STREAM_FLAG_PIXELS_MSB_FIRST;
             const bool valid =
-                supported_header &&
                 (encoding == P2000T_STREAM_ENCODING_RAW ||
                  encoding == P2000T_STREAM_ENCODING_PACKBITS) &&
                 width == P2000T_STREAM_WIDTH &&
                 height == P2000T_STREAM_HEIGHT &&
                 stride == P2000T_STREAM_PLANE_STRIDE &&
-                header_size == P2000T_STREAM_HEADER_SIZE &&
                 payload_size <= static_cast<quint32>(kMaximumPayloadSize) &&
                 (flags & required_flags) == required_flags &&
                 artwork < P2000T_STREAM_ARTWORK_COUNT &&
@@ -3544,10 +3574,20 @@ class CaptureWindow final : public QMainWindow {
                 header_size, static_cast<qsizetype>(payload_size));
             receive_buffer_.remove(0, record_size);
             if (!signal_present) {
+                last_signal_present_ = false;
+                configuration_.artwork = artwork;
                 current_frame_diagnostics_ = frameDiagnostics;
                 current_capture_timestamp_us_ = capture_timestamp_us;
                 presentNoConnection(artwork);
-                updateStatus(sequence, payload_size, false, artwork);
+                stream_metrics_->reset();
+                stream_status_->setText(
+                    QStringLiteral("No P2000T signal · %1")
+                        .arg(p2000tArtworkName(artwork, beacon_artwork_)));
+                stream_status_->setToolTip(
+                    firmware_version_.isEmpty()
+                        ? QString{}
+                        : QStringLiteral("Pico 2 firmware v%1")
+                              .arg(firmware_version_));
                 continue;
             }
 
@@ -3566,14 +3606,25 @@ class CaptureWindow final : public QMainWindow {
             }
             if (!decoded || crc32(frame) != expected_crc) {
                 ++crc_errors_;
-                updateStatus(sequence, payload_size, true, artwork);
                 continue;
             }
+            stream_metrics_->recordFrame(rate_timer_.elapsed());
             presentFrame(frame);
+            // A settings reply can precede the frame-boundary engine switch.
+            // The first frame using the requested mode confirms completion.
+            if (configuration_.engineSwitchPending &&
+                frameDiagnostics.reconstruction ==
+                    configuration_.sampleReconstruction) {
+                configuration_.captureEngine = frameDiagnostics.captureEngine;
+                configuration_.windowSamples = frameDiagnostics.samplesPerOutput;
+                configuration_.engineSwitchPending = false;
+            }
             current_frame_diagnostics_ = frameDiagnostics;
             current_capture_timestamp_us_ = capture_timestamp_us;
-            ++frame_count_;
-            updateStatus(sequence, payload_size, true, artwork);
+            current_sequence_ = sequence;
+            current_payload_size_ = payload_size;
+            configuration_.artwork = artwork;
+            last_signal_present_ = true;
             handleCalibrationFrame(sequence);
             handleLabFrame(sequence);
         }
@@ -3612,36 +3663,45 @@ class CaptureWindow final : public QMainWindow {
     }
 
     void presentNoConnection(quint8 artwork) {
-        current_frame_ = renderP2000tNoSignalScreen(artwork);
+        current_frame_ = renderP2000tNoSignalScreen(
+            artwork, beacon_artwork_, firmware_version_);
         view_->setFrame(current_frame_);
         save_->setEnabled(true);
     }
 
-    void updateStatus(quint32 sequence, quint32 payload_size,
-                      bool signal_present, quint8 artwork) {
-        configuration_.artwork = artwork;
-        last_signal_present_ = signal_present;
-        if (!signal_present) {
-            statusBar()->showMessage(
-                QStringLiteral("%1 | no P2000T signal | VGA screen: %2")
-                    .arg(serial_.name(), p2000tArtworkName(artwork)));
+    void refreshStreamStatus() {
+        if (stream_metrics_->lastFrameAt() < 0) {
             return;
         }
         const qint64 elapsed = rate_timer_.elapsed();
-        const double seconds = elapsed > 0 ? elapsed / 1000.0 : 0.0;
-        const double fps = seconds > 0.0 ? frame_count_ / seconds : 0.0;
+        stream_metrics_->sample(elapsed);
+        QString status = elapsed - stream_metrics_->lastFrameAt() >= 1000
+                             ? QStringLiteral("Waiting for frames")
+                             : QStringLiteral("Live video");
+        status += QStringLiteral(" · %1").arg(serial_.name());
+        if (crc_errors_ != 0) {
+            status += QStringLiteral(" · USB errors %1").arg(crc_errors_);
+        }
+        stream_status_->setText(status);
+
+        QString details;
+        if (!firmware_version_.isEmpty()) {
+            details = QStringLiteral("Pico 2 firmware v%1\n")
+                          .arg(firmware_version_);
+        }
+        details += QStringLiteral("Frame %1 · Payload %2 B")
+                       .arg(current_sequence_)
+                       .arg(current_payload_size_);
+        if (current_capture_timestamp_us_ != 0) {
+            details += QStringLiteral("\nPico capture timestamp %1 µs")
+                           .arg(current_capture_timestamp_us_);
+        }
         const double megabytes =
-            seconds > 0.0 ? byte_count_ / seconds / 1000000.0 : 0.0;
-        statusBar()->showMessage(
-            QStringLiteral("%1 | frame %2 | Pico %3 us | %4 FPS | %5 MB/s | "
-                           "payload %6 B | CRC errors %7")
-                .arg(serial_.name())
-                .arg(sequence)
-                .arg(current_capture_timestamp_us_)
-                .arg(fps, 0, 'f', 1)
-                .arg(megabytes, 0, 'f', 2)
-                .arg(payload_size)
-                .arg(crc_errors_));
+            elapsed > 0 ? byte_count_ / (elapsed * 1000.0) : 0.0;
+        details += QStringLiteral("\nUSB average %1 MB/s · Rejected records %2")
+                       .arg(megabytes, 0, 'f', 2)
+                       .arg(crc_errors_);
+        stream_status_->setToolTip(details);
     }
 
     void saveFrame() {
@@ -3661,6 +3721,7 @@ class CaptureWindow final : public QMainWindow {
 
     AdapterSerialPort serial_;
     QTimer poll_timer_;
+    QTimer stream_status_timer_;
     QTimer calibration_ack_timer_;
     QTimer diagnostic_watchdog_;
     QTimer lab_poll_timer_;
@@ -3672,6 +3733,8 @@ class CaptureWindow final : public QMainWindow {
     QPushButton *connect_ = nullptr;
     QPushButton *save_ = nullptr;
     FrameView *view_ = nullptr;
+    QLabel *stream_status_ = nullptr;
+    StreamMetrics *stream_metrics_ = nullptr;
     QAction *connect_action_ = nullptr;
     QAction *configuration_action_ = nullptr;
     QAction *calibration_sweep_action_ = nullptr;
@@ -3685,6 +3748,7 @@ class CaptureWindow final : public QMainWindow {
     CalibrationSweepOptions calibration_options_;
     QByteArray receive_buffer_;
     QImage current_frame_;
+    QString firmware_version_;
     QFile calibration_manifest_;
     QFile autotune_candidates_file_;
     QFile lab_manifest_;
@@ -3692,6 +3756,8 @@ class CaptureWindow final : public QMainWindow {
     QFile diagnostic_manifest_;
     QString calibration_directory_;
     bool connected_ = false;
+    bool awaiting_first_header_ = true;
+    bool beacon_artwork_ = true;
     bool last_signal_present_ = false;
     bool calibration_sweep_active_ = false;
     bool diagnostic_active_ = false;
@@ -3751,7 +3817,8 @@ class CaptureWindow final : public QMainWindow {
     QString lab_save_request_id_;
     QString diagnostic_lab_request_id_;
     QProgressDialog *diagnostic_progress_ = nullptr;
-    quint64 frame_count_ = 0;
+    quint32 current_sequence_ = 0;
+    quint32 current_payload_size_ = 0;
     quint64 byte_count_ = 0;
     quint64 crc_errors_ = 0;
 };

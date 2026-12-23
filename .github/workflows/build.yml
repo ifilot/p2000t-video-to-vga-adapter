@@ -96,8 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/viewer
-          cp build-gui/p2000t-vid2vga-capture.exe \
-            build-gui/p2000t-vid2vga-lab-agent.exe dist/viewer/
+          cp build-gui/p2000t-vid2vga-capture.exe dist/viewer/
           windeployqt6 --release --no-translations \
             --exclude-plugins qpdf,qsvg,qsvgicon \
             dist/viewer/p2000t-vid2vga-capture.exe
@@ -117,12 +116,12 @@ jobs:
         run: |
           $version = (Get-Content build-gui/package-version.txt -Raw).Trim()
           $archive = "dist/p2000t-vid2vga-capture-windows.zip"
+          if (Get-ChildItem -LiteralPath dist/viewer -Recurse -File `
+              -Filter "p2000t-vid2vga-lab-agent.exe") {
+            throw "The public Windows package contains the internal lab agent."
+          }
           Compress-Archive -Path dist/viewer/* -DestinationPath $archive
-          foreach ($required in @(
-            $archive,
-            "dist/viewer/p2000t-vid2vga-capture.exe",
-            "dist/viewer/p2000t-vid2vga-lab-agent.exe"
-          )) {
+          foreach ($required in @($archive, "dist/viewer/p2000t-vid2vga-capture.exe")) {
             if (-not (Test-Path $required -PathType Leaf)) {
               throw "Windows package payload is missing: $required"
             }
@@ -143,6 +142,7 @@ jobs:
           $firstInstall = Start-Process -FilePath $installer -Wait `
             -PassThru -ArgumentList @("/S", "/D=$smokeDirectory")
           if ($firstInstall.ExitCode -ne 0 -or
+              (Test-Path "$smokeDirectory/p2000t-vid2vga-lab-agent.exe") -or
               -not (Test-Path `
                 "$smokeDirectory/p2000t-vid2vga-capture.exe")) {
             throw "Fresh Windows installation smoke test failed."

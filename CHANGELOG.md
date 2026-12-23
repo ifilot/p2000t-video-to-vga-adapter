@@ -2,7 +2,17 @@
 
 Notable project changes are recorded here.
 
-## 0.4.1 - Unreleased
+## 1.0.0
+
+- Made corrected two-tap capture the Pico 2 factory mode, with phase,
+  odd-line correction, and rate trim all set to zero.
+- Replaced Amber circuit with Beacon as the default signal-loss artwork.
+  The viewer uses the firmware version to select the matching artwork and
+  render the version label.
+- Fixed viewer handling of legacy v3 video records and 32-byte settings
+  records. The viewer also reports when window capture blocks diagnostics.
+
+## 0.4.1
 
 - Replaced the monolithic Pico 2 six-tap decode with bounded one-line service
   slices. Live hardware retained VGA throughout repeated 100-frame USB runs

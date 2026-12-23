@@ -210,6 +210,11 @@ void p2000t_capture_release_frame_from_usb(unsigned buffer_index);
  */
 const uint32_t *p2000t_capture_buffer(unsigned buffer_index);
 
+#if defined(P2000T_EDGE_CORRECTION)
+/** Repair a private scanline copy while DMA continues filling the next frame. */
+void p2000t_copy_edge_line(uint32_t *destination, const uint32_t *source);
+#endif
+
 /** Copy reconstruction evidence associated with one complete frame buffer. */
 void p2000t_capture_get_frame_diagnostics(
     unsigned buffer_index, p2000t_reconstruction_diagnostics_t *diagnostics);

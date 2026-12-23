@@ -3,7 +3,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(p2000t_vid2vga_capture VERSION 0.4.1 LANGUAGES CXX)
+project(p2000t_vid2vga_capture VERSION 1.0.0 LANGUAGES CXX)
 
 file(WRITE "${CMAKE_BINARY_DIR}/package-version.txt" "${PROJECT_VERSION}\n")
 
@@ -25,10 +25,14 @@ set(P2000T_HOST_SOURCES
     configuration_dialog.h
     engineering_autotune.cpp
     engineering_autotune.h
+    frame_view.cpp
+    frame_view.h
     no_signal_screen.cpp
     no_signal_screen.h
     pico_configuration.cpp
     pico_configuration.h
+    stream_metrics.cpp
+    stream_metrics.h
     resources.qrc
 )
 
@@ -73,7 +77,7 @@ set_target_properties(p2000t-vid2vga-lab-agent PROPERTIES
     WIN32_EXECUTABLE TRUE
 )
 
-install(TARGETS p2000t-vid2vga-capture p2000t-vid2vga-lab-agent
+install(TARGETS p2000t-vid2vga-capture
     RUNTIME DESTINATION .)
 
 include(CTest)
@@ -162,4 +166,27 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME no-signal-screen-composition
         COMMAND p2000t-no-signal-screen-test)
+
+    qt_add_executable(p2000t-stream-metrics-test
+        ../tests/stream_metrics_test.cpp
+        stream_metrics.cpp
+        stream_metrics.h
+    )
+    target_include_directories(p2000t-stream-metrics-test PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+    target_link_libraries(p2000t-stream-metrics-test PRIVATE Qt6::Widgets)
+    add_test(NAME stream-metrics COMMAND p2000t-stream-metrics-test)
+    set_tests_properties(stream-metrics PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    qt_add_executable(p2000t-frame-view-test
+        ../tests/frame_view_test.cpp
+        frame_view.cpp
+        frame_view.h
+    )
+    target_include_directories(p2000t-frame-view-test PRIVATE ${CMAKE_CURRENT_LIST_DIR})
+    target_link_libraries(p2000t-frame-view-test PRIVATE Qt6::Widgets)
+    foreach(scale IN ITEMS 1 1.25 1.5 2)
+        add_test(NAME frame-view-scale-${scale} COMMAND p2000t-frame-view-test)
+        set_tests_properties(frame-view-scale-${scale} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
+    endforeach()
 endif()

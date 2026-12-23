@@ -12,6 +12,7 @@
 
 #include <cstring>
 
+#include <QByteArray>
 #include <QRgb>
 
 #include "p2000t_no_signal_layout.h"
@@ -25,15 +26,17 @@ constexpr int kLogicalHeight = 240;
 constexpr int kVerticalScale = kVgaHeight / kLogicalHeight;
 constexpr QRgb kOverlayColor = qRgb(255, 255, 255);
 
-QString artworkResource(quint8 artwork) {
+QString artworkResource(quint8 artwork, bool beaconArtwork) {
     switch (artwork) {
     case P2000T_STREAM_ARTWORK_GREEN_PHOSPHOR:
         return QStringLiteral(":/no_connection/green_phosphor.png");
     case P2000T_STREAM_ARTWORK_SYNTHWAVE:
         return QStringLiteral(":/no_connection/synthwave.png");
-    case P2000T_STREAM_ARTWORK_AMBER_CIRCUIT:
+    case P2000T_STREAM_ARTWORK_BEACON:
     default:
-        return QStringLiteral(":/no_connection/amber_circuit.png");
+        return beaconArtwork
+                   ? QStringLiteral(":/no_connection/beacon.png")
+                   : QStringLiteral(":/no_connection/amber_circuit.png");
     }
 }
 
@@ -126,21 +129,23 @@ void renderDisconnectedIcon(QImage &image) {
 
 }  // namespace
 
-QString p2000tArtworkName(quint8 artwork) {
+QString p2000tArtworkName(quint8 artwork, bool beaconArtwork) {
     switch (artwork) {
     case P2000T_STREAM_ARTWORK_GREEN_PHOSPHOR:
         return QStringLiteral("Green phosphor");
     case P2000T_STREAM_ARTWORK_SYNTHWAVE:
         return QStringLiteral("Synthwave");
-    case P2000T_STREAM_ARTWORK_AMBER_CIRCUIT:
-        return QStringLiteral("Amber circuit");
+    case P2000T_STREAM_ARTWORK_BEACON:
+        return beaconArtwork ? QStringLiteral("Beacon")
+                             : QStringLiteral("Amber circuit");
     default:
         return QStringLiteral("Unknown");
     }
 }
 
-QImage renderP2000tNoSignalScreen(quint8 artwork) {
-    QImage image(artworkResource(artwork));
+QImage renderP2000tNoSignalScreen(quint8 artwork, bool beaconArtwork,
+                                 const QString &firmwareVersion) {
+    QImage image(artworkResource(artwork, beaconArtwork));
     if (image.size() != QSize(kVgaWidth, kVgaHeight)) {
         image = QImage(kVgaWidth, kVgaHeight, QImage::Format_RGB32);
         image.fill(Qt::black);
@@ -148,11 +153,21 @@ QImage renderP2000tNoSignalScreen(quint8 artwork) {
         image = image.convertToFormat(QImage::Format_RGB32);
     }
 
-    renderText(image, P2000T_NO_SIGNAL_TITLE, NO_SIGNAL_TITLE_TOP, 3u, 1u);
-    renderText(image,
-               P2000T_NO_SIGNAL_VERSION_PREFIX P2000T_VIEWER_VERSION,
-               NO_SIGNAL_VERSION_TOP, 2u, 1u);
-    renderDisconnectedIcon(image);
-    renderText(image, P2000T_NO_SIGNAL_STATUS, NO_SIGNAL_STATUS_TOP, 2u, 1u);
+    const bool beacon = artwork == P2000T_STREAM_ARTWORK_BEACON && beaconArtwork;
+    const auto &layout = beacon ? p2000t_beacon_layout : p2000t_compact_layout;
+    renderText(image, P2000T_NO_SIGNAL_TITLE, layout.title_top,
+               layout.title_scale_x, layout.title_scale_y);
+    const QByteArray versionText =
+        P2000T_NO_SIGNAL_VERSION_PREFIX +
+        (firmwareVersion.isEmpty() ? QByteArrayLiteral(P2000T_VIEWER_VERSION)
+                                   : firmwareVersion.toLatin1());
+    renderText(image, versionText.constData(), layout.version_top, 2u, 1u);
+    if (beacon) {
+        renderText(image, P2000T_NO_SIGNAL_URL, NO_SIGNAL_URL_TOP, 2u, 1u);
+    } else {
+        renderDisconnectedIcon(image);
+    }
+    renderText(image, P2000T_NO_SIGNAL_STATUS, layout.status_top,
+               layout.status_scale_x, layout.status_scale_y);
     return image;
 }

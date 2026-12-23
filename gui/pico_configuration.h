@@ -9,6 +9,7 @@
 #include <array>
 
 #include <QByteArray>
+#include <QVersionNumber>
 #include <QtGlobal>
 
 #include "p2000t_control_protocol.h"
@@ -39,6 +40,9 @@ struct PicoConfiguration {
     bool matchesStored = false;
     bool saveFailed = false;
 };
+
+/** Read the firmware version from the Pico's USB startup text. */
+QVersionNumber readPicoFirmwareVersion(const QByteArray &startupText);
 
 /** Encode one fixed-size, CRC-protected host control packet. */
 QByteArray makePicoControlPacket(quint8 opcode, quint8 argument = 0,

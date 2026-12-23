@@ -71,7 +71,7 @@ Section "Install"
   SetShellVarContext all
   SetOutPath "$INSTDIR"
 
-  File /r "${Stage}\*"
+  File /r /x "p2000t-vid2vga-lab-agent.exe" "${Stage}\*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateDirectory "$SMPROGRAMS\P2000T VID2VGA Capture"

@@ -16,9 +16,14 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QStandardItemModel>
 #include <QVBoxLayout>
 
+#include "no_signal_screen.h"
+#include "p2000t_stream_protocol.h"
+
 ConfigurationDialog::ConfigurationDialog(const PicoConfiguration &configuration,
+                                         bool beaconArtwork,
                                          QWidget *parent)
     : QDialog(parent) {
     setWindowTitle(QStringLiteral("Configure Pico 2"));
@@ -63,7 +68,7 @@ ConfigurationDialog::ConfigurationDialog(const PicoConfiguration &configuration,
         "divider steps. Positive values make the captured line wider; "
         "each step moves its right edge by about 0.94 pixel."));
     sample_reconstruction_ = new QComboBox(capture);
-    sample_reconstruction_->addItem(QStringLiteral("Raw two taps (legacy)"),
+    sample_reconstruction_->addItem(QStringLiteral("Raw two taps"),
                                     P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW);
     sample_reconstruction_->addItem(
         QStringLiteral("Guarded second tap (stable)"),
@@ -87,19 +92,19 @@ ConfigurationDialog::ConfigurationDialog(const PicoConfiguration &configuration,
         QStringLiteral("126 MHz windows: confidence guard"),
         P2000T_CONTROL_SAMPLE_RECONSTRUCTION_WINDOW_CONFIDENCE_GUARD);
     sample_reconstruction_->setToolTip(QStringLiteral(
-        "The SAA5050 emits 240 nominal source dots. Stable reconstruction "
-        "offers the legacy duplicate filter, a sharp two-tap filter, and Pico "
-        "2 three-sample 126 MHz windows. All Pico 2 reconstruction modes can "
-        "be saved to flash."));
+        "Raw two taps is the factory mode in Pico 2 firmware v1.0.0. "
+        "The standard v1.0.0 build applies edge correction in this mode. "
+        "Window modes use three 126 MHz samples per output pixel and "
+        "require window capture support in the firmware."));
     horizontal_ = new QSpinBox(capture);
     horizontal_->setRange(
         P2000T_CONTROL_MIN_HORIZONTAL / P2000T_CONTROL_HORIZONTAL_STEP,
         P2000T_CONTROL_MAX_HORIZONTAL / P2000T_CONTROL_HORIZONTAL_STEP);
     horizontal_->setSuffix(QStringLiteral(" characters (6 dots each)"));
     artwork_ = new QComboBox(capture);
-    artwork_->addItems({QStringLiteral("Green phosphor"),
-                        QStringLiteral("Synthwave"),
-                        QStringLiteral("Amber circuit")});
+    for (int artwork = 0; artwork < P2000T_STREAM_ARTWORK_COUNT; ++artwork) {
+        artwork_->addItem(p2000tArtworkName(artwork, beaconArtwork));
+    }
     captureForm->addRow(QStringLiteral("First visible line:"), vertical_);
     captureForm->addRow(QStringLiteral("Fine sample phase:"), phase_);
     captureForm->addRow(QStringLiteral("Odd-line correction:"),
@@ -241,6 +246,15 @@ void ConfigurationDialog::setConfiguration(
     sample_rate_trim_->setValue(configuration.sampleRateTrim);
     const int reconstructionIndex =
         sample_reconstruction_->findData(configuration.sampleReconstruction);
+    auto *reconstructionModel =
+        qobject_cast<QStandardItemModel *>(sample_reconstruction_->model());
+    for (int index = 0; index < sample_reconstruction_->count(); ++index) {
+        if (sample_reconstruction_->itemData(index).toInt() >=
+            P2000T_CONTROL_SAMPLE_RECONSTRUCTION_WINDOW_FIRST) {
+            reconstructionModel->item(index)->setEnabled(
+                configuration.windowSupported);
+        }
+    }
     sample_reconstruction_->setCurrentIndex(
         reconstructionIndex >= 0 ? reconstructionIndex : 0);
     horizontal_->setValue(configuration.horizontal /

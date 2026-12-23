@@ -50,3 +50,8 @@ dist/
 __pycache__/
 *.py[cod]
 build-*
+
+# Full-resolution enclosure renders (re-rendered by enclosure/renders/*.py;
+# the README uses the compressed copies in assets/)
+enclosure/renders/*.png
+!enclosure/renders/render_exploded_annotated.png

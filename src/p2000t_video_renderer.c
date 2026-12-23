@@ -52,7 +52,7 @@ static const char no_signal_status[] = P2000T_NO_SIGNAL_STATUS;
 /** Compact indexed artwork embedded by CMake. */
 extern const uint8_t no_connection_image_green_phosphor[];
 extern const uint8_t no_connection_image_synthwave[];
-extern const uint8_t no_connection_image_amber_circuit[];
+extern const uint8_t no_connection_image_beacon[];
 
 /** Default RGB444 colors in P2000T bit order R=1, G=2, B=4. */
 static const uint16_t default_source_colors[8] = {
@@ -82,10 +82,10 @@ no_signal_image(p2000t_no_signal_artwork_t artwork) {
         return no_connection_image_green_phosphor;
     case P2000T_NO_SIGNAL_SYNTHWAVE:
         return no_connection_image_synthwave;
-    case P2000T_NO_SIGNAL_AMBER_CIRCUIT:
-        return no_connection_image_amber_circuit;
+    case P2000T_NO_SIGNAL_BEACON:
+        return no_connection_image_beacon;
     default:
-        return no_connection_image_amber_circuit;
+        return no_connection_image_beacon;
     }
 }
 
@@ -324,13 +324,21 @@ void __not_in_flash_func(p2000t_video_render_no_signal_scanline)(
     hard_assert(destination ==
                 (uint32_t *)&tokens[P2000T_VGA_RENDER_WIDTH + 2u]);
 
-    render_no_signal_text(tokens, y, no_signal_title, NO_SIGNAL_TITLE_TOP, 3, 1,
-                          0x0fff);
-    render_no_signal_text(tokens, y, no_signal_version, NO_SIGNAL_VERSION_TOP,
+    const p2000t_no_signal_layout_t *layout =
+        artwork == P2000T_NO_SIGNAL_BEACON ? &p2000t_beacon_layout
+                                           : &p2000t_compact_layout;
+    render_no_signal_text(tokens, y, no_signal_title, layout->title_top,
+                          layout->title_scale_x, layout->title_scale_y, 0x0fff);
+    render_no_signal_text(tokens, y, no_signal_version, layout->version_top,
                           2, 1, 0x0fff);
-    render_no_signal_icon(tokens, y, NO_SIGNAL_ICON_TOP, 0x0fff);
-    render_no_signal_text(tokens, y, no_signal_status, NO_SIGNAL_STATUS_TOP, 2,
-                          1, 0x0fff);
+    if (artwork == P2000T_NO_SIGNAL_BEACON) {
+        render_no_signal_text(tokens, y, P2000T_NO_SIGNAL_URL,
+                              NO_SIGNAL_URL_TOP, 2, 1, 0x0fff);
+    } else {
+        render_no_signal_icon(tokens, y, NO_SIGNAL_ICON_TOP, 0x0fff);
+    }
+    render_no_signal_text(tokens, y, no_signal_status, layout->status_top,
+                          layout->status_scale_x, layout->status_scale_y, 0x0fff);
     finish_raw_scanline(scanline_buffer, tokens);
 }
 
@@ -359,6 +367,13 @@ void __not_in_flash_func(p2000t_video_render_source_scanline)(
         __atomic_load_n(&active_reconstruction, __ATOMIC_RELAXED);
     hard_assert(((uintptr_t)destination & 3u) == 0u);
     uint32_t *packed_destination = (uint32_t *)destination;
+#if defined(P2000T_EDGE_CORRECTION)
+    if (reconstruction == P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW) {
+        static uint32_t vga_line[P2000T_CAPTURE_WORDS_PER_LINE];
+        p2000t_copy_edge_line(vga_line, source);
+        source = vga_line;
+    }
+#endif
     if (reconstruction == P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW ||
         reconstruction >= P2000T_CONTROL_SAMPLE_RECONSTRUCTION_WINDOW_FIRST) {
         const uint32_t *raw_byte_colors =

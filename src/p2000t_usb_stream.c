@@ -23,6 +23,13 @@
 #include "pico/stdlib.h"
 #include "tusb.h"
 
+#if defined(P2000T_EDGE_CORRECTION)
+#include "p2000t_shared_scratch.h"
+_Static_assert((unsigned)P2000T_CAPTURE_WORDS_PER_FRAME <=
+                   (unsigned)P2000T_DIAGNOSTIC_TIMING_WORD_COUNT,
+               "USB snapshot must fit idle window scratch");
+#endif
+
 #if !defined(PICO_RP2350) || !PICO_RP2350
 #error "The framebuffer streamer is intentionally built only for Pico 2"
 #endif
@@ -134,6 +141,14 @@ pack_rgb111_frame(const uint32_t *capture,
 
     for (unsigned y = 0; y < P2000T_CAPTURE_HEIGHT; ++y) {
         const uint32_t *source = capture + y * P2000T_CAPTURE_WORDS_PER_LINE;
+#if defined(P2000T_EDGE_CORRECTION)
+        if (reconstruction_mode == P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW &&
+            diagnostics->capture_engine == P2000T_CAPTURE_ENGINE_TWO_TAP) {
+            static uint32_t usb_line[P2000T_CAPTURE_WORDS_PER_LINE];
+            p2000t_copy_edge_line(usb_line, source);
+            source = usb_line;
+        }
+#endif
         const unsigned row_offset = y * P2000T_STREAM_PLANE_STRIDE;
         for (unsigned word_index = 0;
              word_index < P2000T_CAPTURE_WORDS_PER_LINE; ++word_index) {
@@ -342,7 +357,7 @@ static void begin_available_frame(bool signal_present,
 
     uint32_t sequence = 0u;
     uint64_t capture_timestamp_us = 0u;
-    const int buffer_index =
+    int buffer_index =
         p2000t_capture_acquire_latest_frame_for_usb(&sequence,
                                                     &capture_timestamp_us);
     if (buffer_index < 0) {
@@ -365,9 +380,26 @@ static void begin_available_frame(bool signal_present,
             .samples_per_output = 1u,
         };
     }
-    pack_rgb111_frame(p2000t_capture_buffer((unsigned)buffer_index),
-                      &diagnostics);
-    p2000t_capture_release_frame_from_usb((unsigned)buffer_index);
+    const uint32_t *source = p2000t_capture_buffer((unsigned)buffer_index);
+#if defined(P2000T_EDGE_CORRECTION)
+    /* Packing can exceed one source period. Release the capture slot after
+       a short copy so VGA can consume every frame. Only core 0 can request
+       a mode switch or start diagnostics, which stops streaming. An IRQ
+       can still apply a pending switch, so check both engine states. */
+    p2000t_capture_stats_t stats;
+    p2000t_capture_get_stats(&stats);
+    if (stats.capture_engine == P2000T_CAPTURE_ENGINE_TWO_TAP &&
+        !stats.engine_switch_pending) {
+        memcpy(p2000t_high_resolution_scratch, source,
+               P2000T_CAPTURE_WORDS_PER_FRAME * sizeof(*source));
+        p2000t_capture_release_frame_from_usb((unsigned)buffer_index);
+        source = p2000t_high_resolution_scratch;
+        buffer_index = -1;
+    }
+#endif
+    pack_rgb111_frame(source, &diagnostics);
+    if (buffer_index >= 0)
+        p2000t_capture_release_frame_from_usb((unsigned)buffer_index);
     tx_reconstruction_diagnostics = diagnostics;
 
     const size_t encoded_size =

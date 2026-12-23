@@ -22,6 +22,7 @@ class ConfigurationDialog final : public QDialog {
 
   public:
     explicit ConfigurationDialog(const PicoConfiguration &configuration,
+                                 bool beaconArtwork,
                                  QWidget *parent = nullptr);
 
     PicoConfiguration configuration() const;

@@ -11,7 +11,7 @@ SIGNER := sign_cartridge.py
 
 .PHONY: all clean verify
 
-all: $(TARGET)
+all: $(TARGET) edgetest.bin
 
 $(UNSIGNED): $(SOURCE)
 	$(ASSEMBLER) $(SOURCE) -o $(UNSIGNED)
@@ -19,9 +19,19 @@ $(UNSIGNED): $(SOURCE)
 $(TARGET): $(UNSIGNED) $(SIGNER)
 	$(PYTHON) $(SIGNER) $(UNSIGNED) $(TARGET)
 
-verify: $(TARGET)
+edgepages.dat: edgepages.py
+	$(PYTHON) $< $@
+
+edgetest.unsigned.bin: edgetest.asm edgepages.dat
+	$(ASSEMBLER) $< -o $@
+
+edgetest.bin: edgetest.unsigned.bin $(SIGNER)
+	$(PYTHON) $(SIGNER) $< $@
+
+verify: all
 	$(PYTHON) $(SIGNER) --verify $(TARGET)
+	$(PYTHON) $(SIGNER) --verify edgetest.bin
 
 clean:
-	$(RM) $(TARGET) $(UNSIGNED)
+	$(RM) $(TARGET) $(UNSIGNED) edgetest.bin edgetest.unsigned.bin edgepages.dat
 

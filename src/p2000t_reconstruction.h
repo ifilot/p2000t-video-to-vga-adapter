@@ -211,6 +211,79 @@ static inline uint8_t p2000t_packed_sample(uint32_t word, unsigned sample) {
     return (uint8_t)(word >> (28u - sample * 4u)) & 0x0fu;
 }
 
+/** Align a long black-to-solid background edge to the later sample. Require
+ * five black dots followed by at least eight solid dots, longer than a
+ * character cell. Never extend black into a narrow stripe or a sync pulse. */
+static inline void p2000t_align_background(uint32_t *line, unsigned words,
+                                           unsigned x, uint8_t black) {
+    if (x < 10u || x + 16u > words * 8u)
+        return;
+    const uint8_t first = p2000t_packed_sample(line[x / 8u], x % 8u);
+    if (first == black || (first | black) != black)
+        return;
+    const uint8_t color = p2000t_packed_sample(line[x / 8u], x % 8u + 1u);
+    /* Accept a partial turn-on, e.g. green then white, only when every
+       channel already lit remains lit in the settled color. */
+    if ((first & color) != color)
+        return;
+    for (unsigned i = x - 10u; i < x; ++i) {
+        if (p2000t_packed_sample(line[i / 8u], i % 8u) != black)
+            return;
+    }
+    for (unsigned i = x + 2u; i < x + 16u; ++i) {
+        if (p2000t_packed_sample(line[i / 8u], i % 8u) != color)
+            return;
+    }
+    /* A short bar surrounded by black can be a moving object. Keep both
+       edges if the color returns to a full black dot within four cells. */
+    for (unsigned i = x + 16u; i < x + 48u && i + 1u < words * 8u; ++i) {
+        const uint8_t next = p2000t_packed_sample(line[i / 8u], i % 8u);
+        if (next == color)
+            continue;
+        if (next == black &&
+            p2000t_packed_sample(line[(i + 1u) / 8u], (i + 1u) % 8u) == black)
+            return;
+        break;
+    }
+    line[x / 8u] |= (uint32_t)black << (28u - (x % 8u) * 4u);
+}
+
+/** Correct A A transient B B at the first half of a dot. The two colors
+ * must share no lit channels and the transient may have only a subset
+ * of B's channels on. In active-low RGBS black has RGB set and sync clear.
+ * Preserve full black dots, sync and incomplete neighborhoods at line ends. */
+static inline void p2000t_repair_black_edges(uint32_t *line, unsigned words,
+                                             uint8_t black) {
+    for (unsigned x = 2; x + 2 < words * 8u; x += 2) {
+        const unsigned offset = x % 8u;
+        const uint32_t word = line[x / 8u];
+        if (offset == 0u && word == 0x11111111u * black) {
+            /* Only the boundary with the next word can start a color. */
+            p2000t_align_background(line, words, x + 8u, black);
+            x += 6u;
+            continue;
+        }
+        const uint8_t first = p2000t_packed_sample(word, offset);
+        const uint8_t right = p2000t_packed_sample(word, offset + 1u);
+        if (right == black) {
+            if (first == black)
+                p2000t_align_background(line, words, x + 2u, black);
+            continue;
+        }
+        if (first == right || (first & right) != right ||
+            (first | black) != black)
+            continue;
+        const uint8_t left =
+            p2000t_packed_sample(line[(x - 1u) / 8u], (x - 1u) % 8u);
+        if (left == black || (left | right) != black ||
+            p2000t_packed_sample(line[(x - 2u) / 8u], (x - 2u) % 8u) != left ||
+            p2000t_packed_sample(line[(x + 2u) / 8u], (x + 2u) % 8u) != right)
+            continue;
+        line[x / 8u] =
+            word ^ ((uint32_t)(first ^ right) << (28u - offset * 4u));
+    }
+}
+
 /**
  * @brief Correct one uncertain half-dot only from a stable paired half-dot.
  *

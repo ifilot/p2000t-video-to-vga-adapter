@@ -5,11 +5,104 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 
 #include "p2000t_reconstruction.h"
 #include "p2000t_palette.h"
 
+static bool checkBlackEdges() {
+    // Both DIN mappings, including neighborhoods crossing a packed word.
+    for (unsigned black = 13; black <= 14; ++black) {
+        for (unsigned left = 0; left < 16; ++left) {
+            for (unsigned right = 0; right < 16; ++right) {
+                const unsigned litLeft = black ^ left;
+                const unsigned litRight = black ^ right;
+                const bool validColors = ((litLeft | litRight) & ~black) == 0;
+                for (unsigned x = 0; x < 16; ++x) {
+                    std::uint32_t line[2] = {};
+                    auto sample = [&](unsigned i) {
+                        return i < x ? left : i == x ? black : right;
+                    };
+                    for (unsigned i = 0; i < 16; ++i)
+                        line[i / 8] = (line[i / 8] << 4) | sample(i);
+                    p2000t_repair_black_edges(line, 2, black);
+                    const bool repair = validColors && litLeft && litRight &&
+                                        !(litLeft & litRight) && x >= 2 &&
+                                        x <= 12 && x % 2 == 0;
+                    for (unsigned i = 0; i < 16; ++i) {
+                        if (p2000t_packed_sample(line[i / 8], i % 8) !=
+                            (repair && i == x ? right : sample(i)))
+                            return false;
+                    }
+                }
+            }
+        }
+    }
+    // Green to magenta on the mirrored board. Preserve a whole black dot,
+    // unstable neighbors on either side, and a center with sync asserted.
+    const std::uint32_t unchanged[] = {0x5555dd88u, 0x5585d888u, 0x5555d858u,
+                                       0x5555f888u};
+    for (auto word : unchanged) {
+        auto line = word;
+        p2000t_repair_black_edges(&line, 1, 13);
+        if (line != word)
+            return false;
+    }
+    // The first half-dot can contain only some of the new color channels.
+    std::uint32_t greenToPink = 0x5555c888u;
+    p2000t_repair_black_edges(&greenToPink, 1, 13);
+    if (greenToPink != 0x55558888u)
+        return false;
+    for (unsigned first : {4u, 5u}) {
+        std::uint32_t whiteBorder[] = {0xddddddddu, 0xdd000000u | first << 20u,
+                                       0u, 0u};
+        p2000t_repair_black_edges(whiteBorder, 4, 13);
+        if (whiteBorder[1] != 0xddd00000u)
+            return false;
+    }
+    // Only align an even start with enough black and solid samples.
+    // Include a sync bit in the solid run as a negative control.
+    for (unsigned x = 8; x <= 18; ++x) {
+        for (unsigned length = 12; length <= 16; ++length) {
+            for (unsigned color = 0; color <= 2; ++color) {
+                std::uint32_t line[4] = {};
+                auto sample = [&](unsigned i) {
+                    return i < x ? 13u : i < x + length ? color : 8u;
+                };
+                for (unsigned i = 0; i < 32; ++i)
+                    line[i / 8] = (line[i / 8] << 4) | sample(i);
+                p2000t_repair_black_edges(line, 4, 13);
+                const bool align = x >= 10 && x <= 16 && x % 2 == 0 &&
+                                   length == 16 && color != 2;
+                for (unsigned i = 0; i < 32; ++i) {
+                    if (p2000t_packed_sample(line[i / 8], i % 8) !=
+                        (align && i == x ? 13u : sample(i)))
+                        return false;
+                }
+            }
+        }
+    }
+    // Solid cross sections of the ship moving over a black background.
+    for (unsigned width : {18u, 30u, 42u}) {
+        std::uint32_t line[8] = {};
+        for (unsigned i = 0; i < 64; ++i)
+            line[i / 8] = (line[i / 8] << 4) |
+                          (i >= 16 && i < 16 + width ? 12u : 13u);
+        p2000t_repair_black_edges(line, 8, 13);
+        for (unsigned i = 0; i < 64; ++i) {
+            if (p2000t_packed_sample(line[i / 8], i % 8) !=
+                (i >= 16 && i < 16 + width ? 12u : 13u))
+                return false;
+        }
+    }
+    return true;
+}
+
 int main() {
+    if (!checkBlackEdges()) {
+        std::fputs("Black edge repair failed\n", stderr);
+        return 1;
+    }
     {
         uint16_t colors[P2000T_CONTROL_PALETTE_COLORS] = {};
         if (p2000t_palette_has_visible_source_color(colors)) {

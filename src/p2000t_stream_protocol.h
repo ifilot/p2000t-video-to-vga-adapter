@@ -37,7 +37,7 @@ enum {
 
     P2000T_STREAM_ARTWORK_GREEN_PHOSPHOR = 0,
     P2000T_STREAM_ARTWORK_SYNTHWAVE = 1,
-    P2000T_STREAM_ARTWORK_AMBER_CIRCUIT = 2,
+    P2000T_STREAM_ARTWORK_BEACON = 2,
     P2000T_STREAM_ARTWORK_COUNT = 3,
 
     /** Byte offset of the selected no-connection artwork in the header. */

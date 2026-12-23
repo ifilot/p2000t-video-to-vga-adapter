@@ -17,16 +17,29 @@ enum {
     NO_SIGNAL_GLYPH_WIDTH = 5,
     NO_SIGNAL_GLYPH_HEIGHT = 7,
     NO_SIGNAL_FONT_GLYPHS = 36,
-    NO_SIGNAL_TITLE_TOP = 3,
-    NO_SIGNAL_VERSION_TOP = 13,
     NO_SIGNAL_ICON_TOP = 196,
     NO_SIGNAL_ICON_HEIGHT = 14,
-    NO_SIGNAL_STATUS_TOP = 217,
+    NO_SIGNAL_URL_TOP = 224,
+};
+
+/** Logical rows and glyph scales, before VGA scanline doubling. */
+typedef struct {
+    uint8_t title_top, title_scale_x, title_scale_y;
+    uint8_t version_top;
+    uint8_t status_top, status_scale_x, status_scale_y;
+} p2000t_no_signal_layout_t;
+
+static const p2000t_no_signal_layout_t p2000t_compact_layout = {
+    3, 3, 1, 13, 217, 2, 1,
+};
+static const p2000t_no_signal_layout_t p2000t_beacon_layout = {
+    4, 4, 2, 21, 204, 5, 2,
 };
 
 #define P2000T_NO_SIGNAL_TITLE "P2000T VID2VGA"
 #define P2000T_NO_SIGNAL_VERSION_PREFIX "VERSION "
 #define P2000T_NO_SIGNAL_STATUS "NO CONNECTION"
+#define P2000T_NO_SIGNAL_URL "GITHUB.COM/IFILOT/P2000T-VIDEO-TO-VGA-ADAPTER"
 
 /** Five-bit rows for uppercase letters A-Z followed by digits 0-9. */
 static const uint8_t
@@ -80,6 +93,15 @@ static inline uint8_t p2000t_no_signal_glyph_row(char character,
     }
     if (character >= '0' && character <= '9') {
         return p2000t_no_signal_font[26u + (unsigned)(character - '0')][row];
+    }
+    if (character == '/') {
+        static const uint8_t slash[NO_SIGNAL_GLYPH_HEIGHT] = {
+            0x01, 0x01, 0x02, 0x04, 0x08, 0x10, 0x10,
+        };
+        return slash[row];
+    }
+    if (character == '-') {
+        return row == 3u ? 0x1fu : 0u;
     }
     return character == '.' && row == 6u ? 0x04u : 0x00u;
 }

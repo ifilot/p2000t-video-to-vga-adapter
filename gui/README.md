@@ -9,6 +9,19 @@ which of the three embedded no-connection screens the VGA output is showing
 and reproduces that complete 640×480 screen from the same RGB444 artwork,
 bitmap font, and overlay coordinates used by the firmware.
 
+The viewer uses the largest whole-number zoom that fits the window in
+physical display pixels. This keeps fine text and stripes even at fractional
+Windows display scaling. **View > Fit to window** fills the available space
+at any zoom. An image larger than the available space also scales to fit.
+**Save PNG** writes the original displayed frame at its native dimensions,
+independent of window zoom.
+
+With Pico 2 firmware v1.0.0, artwork slot 3 displays Beacon and the factory
+capture mode is Raw two taps with phase, odd-line correction, and rate trim
+all set to zero. The standard firmware build applies EDGE6 correction to
+that mode on both VGA and USB. Settings already saved to the adapter take
+precedence over the factory defaults.
+
 The application carries its retro-computing icon in the Qt resources and as a
 multi-resolution Windows executable icon; no separate image files are needed
 beside the packaged executable. Its menu actions use a matching late-1990s
@@ -48,7 +61,7 @@ indefinitely.
 
 **Adapter > Run engineering-screen autotune** is the unattended path for the
 supplied SAA5050 test cartridge. It exhaustively scores all 357 phase/rate
-combinations using unfiltered raw reconstruction, selects the base timing from
+combinations using the firmware's raw two-tap mode, selects the base timing from
 physical even lines, then tests all 21 odd-line corrections against physical
 odd lines and validates the combined winner. The original live settings are
 restored on cancellation or error. A successful winner remains active for
@@ -58,8 +71,9 @@ contains every labeled retained frame, one modal PNG per candidate,
 [the engineering autotune guide](../docs/engineering-autotune.md) for the
 scoring definition and log schema.
 
-The preferred AI workflow uses the separate, invisible
-`p2000t-vid2vga-lab-agent.exe`; the viewer is not required. The agent and viewer
+Internal lab builds include the separate, headless
+`p2000t-vid2vga-lab-agent.exe`. Public Windows packages contain the desktop
+viewer. The agent and viewer
 both support the same shared-directory **Codex lab bridge**. On a Windows
 development machine its default root is
 `D:\tmp\p2000t-codex-lab`. The repository client
@@ -76,8 +90,24 @@ image, spatial/temporal metrics, firmware correction counters, and result JSON. 
 [the Codex lab guide](../docs/codex-lab.md).
 
 USB stream protocol v4 carries a 64-bit Pico monotonic capture-completion
-timestamp. The viewer accepts both v4/72-byte and legacy v3/64-byte headers and
-shows the current device timestamp in its status bar.
+timestamp. The viewer accepts both v4/72-byte and legacy v3/64-byte headers
+and shows the timestamp in the status tooltip. It reads the Pico 2 firmware
+version from the USB startup banner and uses it to reproduce the VGA version
+label and select Amber circuit or Beacon for artwork slot 3. If the banner
+is missing, it uses the viewer version for the label and assumes Amber
+circuit for v3 streams and Beacon for v4 streams.
+
+The status bar shows whether the viewer is receiving live video. **Viewer
+FPS** counts valid frames received over the last second. **Frame gap**
+shows the longest wait between incoming frames in each quarter-second,
+which makes brief pauses visible even when the frame rate stays near 25.
+Both charts keep approximately 15 seconds of history. A USB error count
+appears when the viewer rejects any records.
+
+Hover over the connection status to see the firmware version, Pico frame
+sequence, payload size, average USB data rate, and the Pico timestamp in
+microseconds since Pico startup. The USB stream normally sends every other
+capture, so the frame sequence can skip numbers.
 
 The firmware command `c` starts the recommended PackBits stream, `r` starts a
 raw stream, and `q` returns it to the normal USB console. Streaming is currently
@@ -89,6 +119,8 @@ compiled into the Pico 2 firmware only.
 timing trace followed by repeated 252 MHz raw RGBS bursts covering up to sixteen
 contiguous physical source lines. The viewer validates each CRC-protected record
 before appending it to `capture.p2td` and writes a CSV byte index alongside it.
+The adapter needs to be in a two-tap mode because window capture shares the
+diagnostic sampling buffer.
 See [the diagnostic format and analysis guide](../docs/diagnostics.md).
 
 ## Windows build with MSYS2
@@ -109,12 +141,10 @@ cmake --build build-gui --parallel
 ```
 
 The executable is `build-gui/p2000t-vid2vga-capture.exe`. To prepare a
-self-contained development directory with the required Qt DLLs:
+self-contained viewer package with the required Qt DLLs:
 
 ```sh
-mkdir -p build-gui/package
-cp build-gui/p2000t-vid2vga-capture.exe \
-  build-gui/p2000t-vid2vga-lab-agent.exe build-gui/package/
+cmake --install build-gui --prefix build-gui/package
 windeployqt6 --release --no-translations \
   --exclude-plugins qpdf,qsvg,qsvgicon \
   build-gui/package/p2000t-vid2vga-capture.exe
@@ -138,7 +168,7 @@ preparing a self-contained deployment directory:
 
 ```powershell
 gui/packaging/create_windows_installer.ps1 `
-  -Stage dist/viewer -Version 0.4.1 `
+  -Stage dist/viewer -Version 1.0.0 `
   -Output dist/p2000t-vid2vga-capture-windows-setup.exe `
   -WorkDirectory installer-work
 ```

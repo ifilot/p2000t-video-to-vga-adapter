@@ -7,6 +7,7 @@
     <file alias="icons/retro/about.png">assets/retro-menu/about.png</file>
     <file alias="no_connection/green_phosphor.png">../assets/no_connection/green_phosphor.png</file>
     <file alias="no_connection/synthwave.png">../assets/no_connection/synthwave.png</file>
+    <file alias="no_connection/beacon.png">../assets/no_connection/beacon.png</file>
     <file alias="no_connection/amber_circuit.png">../assets/no_connection/amber_circuit.png</file>
   </qresource>
 </RCC>

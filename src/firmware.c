@@ -53,6 +53,13 @@ enum {
     STATUS_LED_PWM_WRAP = 65535,      /**< Full 16-bit PWM brightness range. */
     STATUS_LED_PWM_CLOCK_DIVIDER = 8, /**< About 480 Hz at 252 MHz. */
     STATUS_LED_SERVICE_INTERVAL_US = 5000,  /**< 200 Hz LED update rate. */
+#if defined(P2000T_EDGE_CORRECTION)
+    /* Leave room for the edge pass without delaying publication past
+       the next vertical sync. Keep yielding between individual lines. */
+    WINDOW_LINE_YIELD_US = 50,
+#else
+    WINDOW_LINE_YIELD_US = 100,
+#endif
     STATUS_LED_ACTIVE_INTERVAL_US = 500000, /**< Connected on/off interval. */
     STATUS_LED_SEEK_CYCLE_US = 2500000, /**< Complete seeking breath cycle. */
     STATUS_LED_SEEK_HALF_CYCLE_US = STATUS_LED_SEEK_CYCLE_US / 2,
@@ -86,8 +93,8 @@ _Static_assert((unsigned)P2000T_NO_SIGNAL_GREEN_PHOSPHOR ==
                        (unsigned)P2000T_STREAM_ARTWORK_GREEN_PHOSPHOR &&
                    (unsigned)P2000T_NO_SIGNAL_SYNTHWAVE ==
                        (unsigned)P2000T_STREAM_ARTWORK_SYNTHWAVE &&
-                   (unsigned)P2000T_NO_SIGNAL_AMBER_CIRCUIT ==
-                       (unsigned)P2000T_STREAM_ARTWORK_AMBER_CIRCUIT &&
+                   (unsigned)P2000T_NO_SIGNAL_BEACON ==
+                       (unsigned)P2000T_STREAM_ARTWORK_BEACON &&
                    (unsigned)P2000T_NO_SIGNAL_ARTWORK_COUNT ==
                        (unsigned)P2000T_STREAM_ARTWORK_COUNT,
                "USB artwork identifiers must match the VGA renderer");
@@ -496,7 +503,7 @@ static void print_help(void) {
            "<=start earlier, >=start later, "
            "x=reset start, h=help\n");
     printf("No-connection artwork: 1=green phosphor, 2=synthwave, "
-           "3=amber circuit\n");
+           "3=beacon\n");
 #if defined(PICO_RP2350) && PICO_RP2350
     printf("Pico 2 screen capture: c=PackBits stream, r=raw stream, "
            "q=return to console\n");
@@ -531,7 +538,7 @@ static void select_no_signal_artwork(p2000t_no_signal_artwork_t artwork,
     store_statistic(&requested_no_signal_artwork, (uint32_t)artwork);
     p2000t_settings_set_artwork(&current_settings, (unsigned)artwork);
     static const char *const names[P2000T_NO_SIGNAL_ARTWORK_COUNT] = {
-        "green phosphor", "synthwave", "amber circuit"};
+        "green phosphor", "synthwave", "beacon"};
     if (!quiet) {
         printf("No-connection artwork %u selected: %s. "
                "Applies at the next VGA frame.\n",
@@ -741,7 +748,7 @@ static void handle_usb_command(int command) {
         select_no_signal_artwork(P2000T_NO_SIGNAL_SYNTHWAVE, quiet);
         break;
     case '3':
-        select_no_signal_artwork(P2000T_NO_SIGNAL_AMBER_CIRCUIT, quiet);
+        select_no_signal_artwork(P2000T_NO_SIGNAL_BEACON, quiet);
         break;
 #if defined(PICO_RP2350) && PICO_RP2350
     case 'c':
@@ -1305,7 +1312,7 @@ int main(void) {
         if (!stdio_usb_connected()) {
             announced = false;
 #if defined(PICO_RP2350) && PICO_RP2350
-            sleep_us(capture_work_pending ? 100u
+            sleep_us(capture_work_pending ? WINDOW_LINE_YIELD_US
                                           : STATUS_LED_SERVICE_INTERVAL_US);
 #else
             sleep_us(STATUS_LED_SERVICE_INTERVAL_US);
@@ -1313,7 +1320,9 @@ int main(void) {
             continue;
         }
         if (!announced) {
+#if !defined(P2000T_EDGE_CORRECTION)
             sleep_ms(100);
+#endif
             announce_usb_connection();
             announced = true;
         }
@@ -1328,9 +1337,15 @@ int main(void) {
             p2000t_usb_stream_service(
                 signal_present,
                 load_statistic(&vga_statistics.no_signal_artwork));
-            sleep_us(100u);
+            sleep_us(capture_work_pending ? WINDOW_LINE_YIELD_US : 100u);
             continue;
         }
+#if defined(P2000T_EDGE_CORRECTION)
+        if (capture_work_pending) {
+            sleep_us(WINDOW_LINE_YIELD_US);
+            continue;
+        }
+#endif
 #endif
         sleep_us(STATUS_LED_SERVICE_INTERVAL_US);
     }
