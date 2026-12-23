@@ -1,0 +1,33 @@
+% SPDX-FileCopyrightText: 2026 Ivo Filot <ivo@ivofilot.nl>
+% SPDX-License-Identifier: CC-BY-SA-4.0
+%
+% Handleiding van de video-naar-VGA-adapter voor de Philips P2000T, met het
+% programma P2000T VID2VGA Capture voor Windows.
+%
+% Bouwen (LuaLaTeX):  latexmk        -> build/handleiding.pdf
+% Tekeningen:          python3 render/render.py   (zie README.md)
+% Schermafbeeldingen:  python3 render/schermen.py
+\documentclass[a4paper, 10pt, twoside, twocolumn]{article}
+\usepackage{stijl/handleiding}
+
+\newcommand\versie{0.1}
+\newcommand\firmware{1.0.2}
+
+\hypersetup{pdftitle={Video-naar-VGA-adapter -- Handleiding},
+            pdfauthor={Ivo Filot}, pdflang={nl}}
+
+\begin{document}
+
+\input{hoofdstukken/00-omslag}
+
+\input{hoofdstukken/01-inleiding}
+\input{hoofdstukken/02-overzicht}
+\input{hoofdstukken/03-veiligheid}
+\input{hoofdstukken/04-aansluiten}
+\input{hoofdstukken/05-viewer}
+\input{hoofdstukken/06-firmware}
+\input{hoofdstukken/07-problemen}
+\input{hoofdstukken/08-technisch}
+\input{hoofdstukken/09-colofon}
+
+\end{document}

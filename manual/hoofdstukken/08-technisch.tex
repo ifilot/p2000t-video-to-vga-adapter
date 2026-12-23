@@ -1,0 +1,37 @@
+\section{Technische gegevens}
+\label{sec:technisch}
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\columnwidth}{@{}>{\bfseries\raggedright}p{23mm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Computer    & Philips \pc{}, RGB-uitgang \\
+Ingang      & rood, groen, blauw en samengestelde synchronisatie (CSYNC);
+              DIN-6-aansluiting (J1); Schmitt-triggers (U1--U4) en
+              beschermdiodes (D1, D2) \\
+Opname      & 480\,\texttimes\,240 beeldpunten, twee metingen per beeldpunt
+              van de \pc{} (12\,MHz) \\
+Uitgang     & VGA, 640\,\texttimes\,480 bij 60\,Hz; 4 bits per kleur via
+              een weerstandsladder \\
+Processor   & Raspberry Pi Pico of Pico\,W (RP2040), of Pico\,2 (RP2350) \\
+Voeding     & 5\,V via micro-USB \\
+USB         & seriële poort; beeldstroom naar de pc tot ongeveer 25 beelden
+              per seconde, elk beeld met een CRC-32 \\
+Afstelling  & vast en getest per soort Pico; niets af te stellen \\
+Firmware    & versie \firmware; bij te werken via USB \\
+Behuizing   & 89,6\,\texttimes\,74,6\,mm, 9,4\,mm hoog en 25\,mm met de
+              DIN-6-aansluiting; 3D-geprint \\
+Licenties   & firmware en programma GPL-3.0-or-later, hardware
+              CERN-OHL-S-2.0 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Meer informatie}
+{\footnotesize
+\begin{tabular}{@{}l@{\hspace{2mm}}l@{}}
+Adapter     & \href{https://github.com/ifilot/p2000t-video-to-vga-adapter}{\texttt{github.com/ifilot/p2000t-video-to-}} \\
+            & \href{https://github.com/ifilot/p2000t-video-to-vga-adapter}{\texttt{\quad vga-adapter}} \\
+Techniek    & \texttt{docs/technical-notes.md} in het project \\
+\pc         & \webadres{www.philips-p2000t.nl} \\
+\end{tabular}\par}

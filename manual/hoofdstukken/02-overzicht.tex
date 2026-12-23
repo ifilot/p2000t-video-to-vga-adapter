@@ -1,0 +1,78 @@
+\section{Overzicht}
+\label{sec:overzicht}
+
+\subsection{De adapter}
+
+\begin{figure}[h]
+\centering
+\begin{tekening}{0.84\columnwidth}{renders/adapter-3d}
+  \aanwijzing{vga}{1}{(0.05,0.80)}
+  \aanwijzing{din}{2}{(0.86,1.02)}
+  \aanwijzing{led}{3}{(0.30,0.92)}
+  \aanwijzing{bootsel}{4}{(0.42,0.98)}
+  \aanwijzing{heatsink}{5}{(0.56,0.92)}
+  \aanwijzing{reset}{6}{(1.02,0.62)}
+\end{tekening}
+\caption{De adapter in zijn behuizing.}
+\label{fig:adapter}
+\end{figure}
+
+\begin{legenda}
+  \item[1] \textbf{VGA-aansluiting}: naar de monitor.
+  \item[2] \textbf{DIN-6-aansluiting}: naar de RGB-uitgang van de \pc.
+  \item[3] \textbf{Statuslampje} van de Pico, onder een rond venster
+           (\cref{sec:lampje}).
+  \item[4] \textbf{BOOTSEL-knop} van de Pico. Die heeft u alleen nodig om de
+           firmware bij te werken (\cref{sec:firmware}).
+  \item[5] \textbf{Koelplaatje} op de processor van de Pico.
+  \item[6] \textbf{RESET-knop}: start de adapter opnieuw.
+  \item[7] \textbf{Micro-USB-aansluiting} van de Pico, aan de achterkant
+           (\cref{fig:aansluiten}): stroom, en de verbinding met de pc.
+\end{legenda}
+
+\subsection{Het statuslampje}
+\label{sec:lampje}
+Het lampje van de Pico laat zien of de adapter beeld van de \pc{} ontvangt.
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\columnwidth}{@{}l@{\hspace{3mm}}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Lampje} & \textbf{Betekenis} \\
+\midrule
+\lampjes{0h1h0} & \textbf{Ademt langzaam}, in 2,5 seconden aan en weer uit:
+  de adapter zoekt het beeld. De \pc{} staat uit of de DIN-6-kabel zit niet
+  goed. De monitor toont het scherm \scherm{NO CONNECTION}. \\
+\lampjes{1010} & \textbf{Knippert}, een halve seconde aan en een halve
+  seconde uit: de adapter ontvangt beeld en stuurt het naar de monitor. \\
+\lampjes{000} & \textbf{Uit}: de adapter krijgt geen stroom. Op een
+  Pico\,W blijft het lampje altijd uit; dat is normaal. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{De printplaat}
+
+U hoeft de behuizing voor normaal gebruik nooit te openen. Alle onderdelen
+zitten aan de bovenkant van de printplaat (\cref{fig:printplaat}).
+
+\begin{figure*}[t]
+\centering
+\begin{tekening}{88mm}{renders/pcb-boven}
+  \tekstlinks{0.97}{R27,R25}{\textbf{R21--R42} · weerstanden\\maken van 12 bits per beeldpunt de spanningen voor VGA}
+  \tekstlinks{0.79}{led}{\textbf{lampje} van de Pico\\statuslampje (\cref{sec:lampje})}
+  \tekstlinks{0.65}{bootsel}{\textbf{BOOTSEL} · knop op de Pico\\voor het bijwerken van de firmware}
+  \tekstlinks{0.50}{J5}{\textbf{J5} · VGA-aansluiting\\naar de monitor}
+  \tekstlinks{0.36}{A1}{\textbf{A1} · Raspberry Pi Pico, Pico\,W of Pico\,2\\neemt het beeld op en maakt het VGA-beeld}
+  \tekstlinks{0.12}{J4}{\textbf{J4} · meetpunten\\de VGA-signalen R, G, B, H, V}
+  \tekstrechts{0.95}{J1}{\textbf{J1} · DIN-6-aansluiting\\RGB-ingang van de \pc}
+  \tekstrechts{0.80}{J2}{\textbf{J2} · meetpunten\\de ingang zoals hij binnenkomt}
+  \tekstrechts{0.55}{U3,U1,U4,U2}{\textbf{U1--U4} · 74LVC1G14\\maken de vier signalen van de \pc{} schoon}
+  \tekstrechts{0.38}{D1,D2}{\textbf{D1, D2} · BAT54A\\beschermen de ingangen}
+  \tekstrechts{0.22}{J3}{\textbf{J3} · meetpunten\\de schoongemaakte ingang}
+  \tekstrechts{0.07}{SW1}{\textbf{SW1} · RESET-knop\\start de Pico opnieuw}
+\end{tekening}
+\caption{De printplaat van bovenaf, zonder behuizing. De achterkant, met de
+USB-aansluiting van de Pico, ligt boven.}
+\label{fig:printplaat}
+\end{figure*}

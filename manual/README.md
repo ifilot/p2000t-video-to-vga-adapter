@@ -1,0 +1,89 @@
+<!--
+SPDX-FileCopyrightText: 2026 Ivo Filot <ivo@ivofilot.nl>
+SPDX-License-Identifier: CC-BY-SA-4.0
+-->
+
+# Handleiding: video-naar-VGA-adapter
+
+Dutch user manual for the P2000T video-to-VGA adapter and the
+P2000T VID2VGA Capture viewer, written in LaTeX. It uses the same A4
+two-column layout and monochrome line drawings as the manual of the SD-card
+cartridge in `p2000t-sdcard`.
+
+## Building the PDF
+
+You need TeX Live with LuaLaTeX and `latexmk`. The Noto Sans fonts ship with TeX Live.
+
+```sh
+make            # or: latexmk
+```
+
+The PDF is written to `build/handleiding.pdf`. The `build/` folder is not tracked by git.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `handleiding.tex` | Main document; `\versie` is the manual version, `\firmware` the firmware version it describes |
+| `hoofdstukken/` | One file per chapter |
+| `stijl/handleiding.sty` | House style: page layout, headings, warning boxes, pictograms, the status-LED drawing, callouts |
+| `img/renders/` | Blender line drawings (committed) and their callout anchors (`*-anchors.tex`, generated) |
+| `img/scherm-*.png` | Greyscale copies of the "no signal" screen and the viewer screenshot in `../assets/` (generated) |
+| `render/` | Scripts that produce `img/renders/` and `img/scherm-*.png` |
+
+## Regenerating the drawings
+
+```sh
+make tekeningen                     # all views
+python3 render/render.py omslag     # a single view
+python3 render/render.py --debug    # also print where every PCB part is
+```
+
+`render/render.py` prepares its inputs in `build/render-work/`:
+
+- `board.glb`: the populated PCB, exported with `kicad-cli` from
+  `../pcb/p2000t-video-to-vga-adapter.kicad_pcb`. The script first gives J1
+  and J5 the DIN-6 and VGA models of `../pcb/components/3dmodels/`; the board
+  file itself has no model for J1 and a missing path for J5. The Pico is
+  the generic Raspberry Pi Pico model of the KiCad library.
+- `tray.stl` and `plate.stl`: the v2 enclosure, exported with OpenSCAD from
+  `../enclosure/p2000t-vga-enclosure-original.scad` in assembly position.
+
+It then runs `render/scene.py` in Blender. The props of `render/props.py` (a
+stylised P2000T, a laptop, a monitor, a USB charger, the heatsink and the
+screws) are built from boxes and cylinders. The views are rendered with
+Cycles, using the GPU through OptiX or CUDA when available. Freestyle draws
+the outlines.
+
+| Variable | Default |
+| --- | --- |
+| `BLENDER` | the newest Windows installation under `C:\Program Files\Blender Foundation`, else `blender` |
+| `KICAD_CLI` | the newest Windows installation under `C:\Program Files\KiCad`, else `kicad-cli` |
+| `OPENSCAD` | `openscad` |
+
+Each view writes two files:
+
+- `img/renders/<view>.png`: a greyscale image on white. Its resolution follows the width it is printed at in the manual (20 px/mm).
+- `img/renders/<view>-anchors.tex`: TikZ coordinates of the parts the callouts point to, in units of the image width and height.
+
+In the chapters, `\begin{tekening}{width}{renders/<view>}` loads the anchors file. The callout text is set in LaTeX, so a re-render does not move a label away from its part.
+
+Positions in the enclosure frame (connector mouths, plate windows, screw
+holes) are constants at the top of `render/render.py`, taken from the
+enclosure source. If the enclosure or the board changes, check them with
+`--debug` and re-render.
+
+## Replacing the screen images
+
+```sh
+make schermen
+```
+
+`render/schermen.py` reads `../assets/no_connection/beacon.png`
+and `../assets/capture-viewer-v1.0.2.png` and writes greyscale copies with a
+frame to `img/scherm-*.png`. So that the pages do not print large black
+fields, it inverts the artwork as a whole and, in the viewer screenshot, only
+the black picture area. After a new
+viewer release, replace the screenshot, update its name and the picture area
+(`INVERT`) in `render/schermen.py` and the callout positions in
+`hoofdstukken/05-viewer.tex`, and update `\firmware` in `handleiding.tex`.

@@ -1,0 +1,64 @@
+\section{Inleiding}
+\label{sec:inleiding}
+
+Met de \textbf{video-naar-VGA-adapter} sluit u een Philips \pc{} aan op een
+gewone VGA-monitor. De adapter neemt het RGB-beeld van de \pc{} op en maakt
+er een scherp en stilstaand VGA-beeld van, 640 bij 480 beeldpunten bij
+60\,Hz. Het hart van de adapter is een Raspberry Pi Pico. Hij krijgt zijn
+stroom uit een gewone USB-lader. U hoeft niets af te stellen: de adapter
+komt met geteste instellingen voor elke soort Pico.
+
+Sluit u de adapter met een USB-kabel aan op een pc met Windows, dan ziet u
+het beeld van de \pc{} ook op de pc, in het programma \textbf{\viewer}.
+Daarmee bewaart u ook schermafdrukken. De monitor blijft daarbij gewoon
+werken.
+
+\subsection{Wat heeft u nodig?}
+\begin{itemize}
+  \item een Philips \pc{};
+  \item een \textbf{DIN-6-kabel}: een videokabel met aan beide kanten een
+        zespolige DIN-stekker. Die gaat van de RGB-uitgang van de \pc{} naar
+        de DIN-6-aansluiting van de adapter;
+  \item een monitor met een VGA-ingang die 640\,\texttimes\,480 bij 60\,Hz
+        toont, en een VGA-kabel;
+  \item een USB-lader van 5\,V en een USB-kabel met een micro-USB-stekker;
+  \item voor het programma op de pc: een pc met Windows en een USB-kabel die
+        ook gegevens overbrengt, dus geen kabel die alleen laadt.
+\end{itemize}
+
+\subsection{Zo werkt het}
+\begin{center}
+\begin{minipage}[c]{25mm}
+\begin{tekening}{25mm}{renders/picto-p2000t}
+  \node[aanwijsnummer] at (0.08,1.02) {1};
+\end{tekening}
+\end{minipage}\hfill
+\tikz\draw[pijl, line width=1pt] (0,0) -- (4mm,0);\hfill
+\begin{minipage}[c]{20mm}
+\begin{tekening}{20mm}{renders/picto-adapter}
+  \node[aanwijsnummer] at (0.08,1.02) {2};
+\end{tekening}\\[1mm]
+\hspace*{6mm}\begin{tekening}{7mm}{renders/picto-voeding}
+  \node[aanwijsnummer] at (-0.45,0.5) {3};
+\end{tekening}
+\end{minipage}\hfill
+\tikz\draw[pijl, line width=1pt] (0,0) -- (4mm,0);\hfill
+\begin{minipage}[c]{20mm}
+\begin{tekening}{20mm}{renders/picto-monitor}
+  \node[aanwijsnummer] at (0.08,1.02) {4};
+\end{tekening}
+\end{minipage}
+\end{center}
+\begin{legenda}
+  \item[1] De \pc{} geeft zijn beeld door via de RGB-uitgang aan de
+           achterkant.
+  \item[2] De adapter neemt dat beeld op en maakt er een VGA-beeld van.
+  \item[3] Een USB-lader geeft de adapter stroom. Een pc kan dat ook.
+  \item[4] De monitor toont het beeld van de \pc.
+\end{legenda}
+
+\subsection{Leeswijzer}
+\Cref{sec:overzicht} laat zien wat er aan de buitenkant en op de printplaat
+zit. Lees vóór het eerste gebruik \cref{sec:veiligheid}. Daarna volgen het
+aansluiten (\cref{sec:aansluiten}), het programma op de pc
+(\cref{sec:viewer}) en het bijwerken van de firmware (\cref{sec:firmware}).

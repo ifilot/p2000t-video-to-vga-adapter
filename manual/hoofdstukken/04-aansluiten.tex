@@ -1,0 +1,62 @@
+\section{Aansluiten}
+\label{sec:aansluiten}
+
+\begin{figure}[h]
+\centering
+\begin{tekening}{0.47\columnwidth}{renders/aansluiten-vga}
+  \draw[pijl, shorten >=1.5mm] (vga_out) -- (vga);
+  \node[aanwijsnummer] at ($(vga_out)+(0,0.12)$) {3};
+\end{tekening}\hfill
+\begin{tekening}{0.47\columnwidth}{renders/aansluiten-din}
+  \draw[pijl, shorten >=1.5mm] (din_out) -- (din);
+  \node[aanwijsnummer] at ($(din_out)+(0,0.12)$) {2};
+\end{tekening}\par\vspace{3mm}
+\begin{tekening}{0.47\columnwidth}{renders/aansluiten-usb}
+  \draw[pijl, shorten >=1.5mm] (usb_out) -- (usb);
+  \node[aanwijsnummer] at ($(usb_out)+(0.10,0.06)$) {4};
+\end{tekening}
+\caption{De kabels in de volgorde van de stappen: de DIN-6-kabel van de \pc{}
+\protect\legendanummer{2}, de VGA-kabel naar de monitor
+\protect\legendanummer{3} en de USB-kabel \protect\legendanummer{4}.}
+\label{fig:aansluiten}
+\end{figure}
+
+\begin{stappen}
+  \item Zet de \pc{} uit.
+  \item Steek de DIN-6-kabel in de RGB-uitgang aan de achterkant van de
+        \pc{} en in de \textbf{DIN-6-aansluiting} van de adapter. Let op de stand van
+        de stekker: duw hem niet met kracht naar binnen.
+  \item Verbind de \textbf{VGA-aansluiting} met de monitor en draai de twee
+        schroefjes van de stekker met de hand vast.
+  \item Steek de micro-USB-stekker in de adapter en de lader in het
+        stopcontact. Het lampje begint langzaam te ademen.
+  \item Zet de monitor aan. Hij toont het scherm \scherm{NO CONNECTION}
+        (\cref{sec:geensignaal}).
+  \item Zet de \pc{} aan. Binnen een seconde verschijnt zijn beeld en gaat
+        het lampje knipperen.
+\end{stappen}
+
+\subsection{Het beeld op de monitor}
+De \pc{} heeft 24 regels van 40 tekens. Elk beeldpunt van de \pc{} wordt op
+de monitor een blokje van twee bij twee beeldpunten. Zo blijven de tekens
+even scherp als op de \pc{} zelf. Het beeld staat in het midden, met een
+zwarte rand eromheen.
+
+\begin{tip}
+Rekt een breedbeeldmonitor het beeld uit? Kies dan in het menu van de monitor
+de beeldverhouding 4:3 of \emph{origineel}.
+\end{tip}
+
+\subsection{Het scherm zonder signaal}
+\label{sec:geensignaal}
+Staat de \pc{} uit, of komt er geen beeld door de DIN-6-kabel, dan blijft
+de monitor niet zwart. Hij toont dan een tekening van een \pc{}
+(\cref{fig:geensignaal}), met de tekst \scherm{NO CONNECTION} en het
+versienummer van de firmware.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\columnwidth]{img/scherm-geen-signaal}
+\caption{Het scherm zonder signaal, hier in negatief afgedrukt.}
+\label{fig:geensignaal}
+\end{figure}

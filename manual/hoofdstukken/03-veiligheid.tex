@@ -1,0 +1,36 @@
+\section{Voordat u begint}
+\label{sec:veiligheid}
+
+De adapter krijgt zijn stroom via de micro-USB-aansluiting, niet van de
+\pc. Hij werkt met elke USB-lader van 5\,V, of met de USB-poort van een pc.
+
+\begin{center}
+\begin{minipage}[c]{24mm}
+\begin{tikzpicture}[x=1mm, y=1mm]
+  \pictoaanuit
+  \node[font=\kopletter\small, anchor=west] at (3.6,0) {UIT};
+  \draw[pijl] (13,0) -- (21,0);
+\end{tikzpicture}
+\end{minipage}%
+\begin{minipage}[c]{30mm}
+\begin{tekening}{30mm}{renders/picto-p2000t}
+  \draw[pijl, line width=1.2pt, shorten <=0.6mm] ($(video)+(-0.22,-0.30)$) -- (video);
+\end{tekening}
+\end{minipage}\hspace{6mm}%
+\begin{minipage}[c]{6mm}\goed\end{minipage}
+\end{center}
+
+\begin{letop}
+Zet de \pc{} uit voordat u de DIN-6-kabel aansluit of losmaakt.
+\end{letop}
+
+\begin{itemize}
+  \item Gebruik een USB-lader van 5\,V. Sluit op de micro-USB-aansluiting
+        nooit iets anders aan.
+  \item Zet geen metalen voorwerpen op de adapter en houd vocht weg van de
+        open aansluitingen.
+  \item De behuizing is van kunststof uit een 3D-printer. Leg de adapter niet
+        in de zon of op een warm apparaat.
+  \item Trek de USB-stekker niet uit terwijl de firmware wordt bijgewerkt
+        (\cref{sec:firmware}).
+\end{itemize}

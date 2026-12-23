@@ -1,0 +1,49 @@
+\section{Firmware bijwerken}
+\label{sec:firmware}
+
+De \emph{firmware} is het programma op de Pico dat het beeld opneemt en naar
+de monitor stuurt. Er is een versie voor elk van de drie soorten Pico. De
+nieuwste staat onder \emph{Assets} op de downloadpagina
+(\cref{sec:viewer}).
+
+\begin{center}\small
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\columnwidth}{@{}l>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Pico} & \textbf{Bestand} \\
+\midrule
+Pico (RP2040)    & \bestand{p2000t-vid2vga-pico.uf2} \\
+Pico\,W (RP2040) & \bestand{p2000t-vid2vga-pico-w.uf2} \\
+Pico\,2 (RP2350) & \bestand{p2000t-vid2vga-pico2.uf2} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Weet u niet welke Pico er in uw adapter zit? Verbind de adapter met
+\viewer{} en houd de muis boven de statusregel: het programma noemt de
+soort en de versie van de firmware. Op de printplaat zelf herkent u de
+Pico\,2 aan het opschrift \emph{Pico 2}, en de Pico\,W aan het metalen
+kapje en de antenne aan het eind tegenover de USB-aansluiting.
+
+\begin{stappen}
+  \item Download het bestand voor uw Pico.
+  \item Trek de USB-kabel uit de adapter. De andere kabels mogen blijven
+        zitten.
+  \item Houd de \textbf{BOOTSEL}-knop ingedrukt (\cref{fig:adapter},
+        \legendanummer{4}) en steek de USB-kabel van de pc in de adapter.
+        Laat de knop daarna los. De knop zit iets verzonken: gebruik een
+        stompe stift van kunststof.
+  \item Op de pc verschijnt een nieuwe schijf, \bestand{RPI-RP2} of
+        \bestand{RP2350}. Kopieer het \bestand{.uf2}-bestand naar die schijf.
+  \item De Pico start vanzelf opnieuw met de nieuwe firmware en de schijf
+        verdwijnt. Het lampje begint weer te ademen.
+\end{stappen}
+
+Het versienummer van de firmware staat op het scherm zonder signaal
+(\cref{sec:geensignaal}). Gebruik bij voorkeur dezelfde versie van de
+firmware en van \viewer.
+
+\begin{letop}
+Gebruik het bestand dat bij uw Pico hoort. Werkt de adapter na het bijwerken
+niet, zet dan op dezelfde manier het goede bestand erop.
+\end{letop}

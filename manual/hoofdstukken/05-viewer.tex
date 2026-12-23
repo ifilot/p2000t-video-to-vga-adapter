@@ -1,0 +1,120 @@
+\section{Het programma op de pc}
+\label{sec:viewer}
+
+Met \textbf{\viewer} ziet u het beeld van de \pc{} live op een pc met
+Windows, via de USB-kabel van de adapter. De monitor blijft gewoon werken.
+Het programma is in het Engels; deze handleiding noemt de knoppen en menu's
+zoals ze op het scherm staan.
+
+Het programma staat onder \emph{Assets} van de nieuwste versie op de
+downloadpagina:
+\begin{center}
+\begin{tcolorbox}[enhanced, colback=white, colframe=black, boxrule=1.2pt,
+  arc=0pt, width=0.96\columnwidth, left=2mm, right=2mm, top=1.5mm,
+  bottom=1.5mm, halign=center]
+{\kopletter\small DOWNLOAD}\\[1mm]
+{\small\ttfamily\bfseries
+\href{https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest}{github.com/ifilot/}\\
+\href{https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest}{p2000t-video-to-vga-adapter/releases}}
+\end{tcolorbox}
+\end{center}
+
+\subsection{Installeren}
+{\raggedright
+\begin{stappen}
+  \item Download \bestand{p2000t-vid2vga-capture-windows-setup.exe} en start
+        het. Volg de stappen op het scherm. Het programma komt in het
+        Startmenu en op het bureaublad.
+  \item Waarschuwt Windows met \emph{Windows heeft uw pc beschermd}, klik
+        dan op \knop{Meer informatie} en \knop{Toch uitvoeren}. Het
+        installatieprogramma heeft geen digitale handtekening; daarom vraagt
+        Windows de eerste keer om bevestiging.
+\end{stappen}\par}
+
+\begin{tip}[Zonder installeren]
+\raggedright Download \bestand{p2000t-vid2vga-capture-windows.zip}, pak het uit in een
+map naar keuze en start daar \bestand{p2000t-vid2vga-capture.exe}.
+\end{tip}
+
+\subsection{Verbinden}
+\begin{stappen}
+  \item Steek de USB-kabel van de adapter in de pc in plaats van in de lader.
+        De pc geeft de adapter dan stroom.
+  \item Start \viewer. Het verbindt vanzelf met de eerste Pico die het vindt
+        en toont het beeld van de \pc.
+  \item Kiest het programma de verkeerde Pico, klik dan op
+        \knop{Disconnect}, kies de juiste poort bij \veld{Pico port} en klik
+        op \knop{Connect}. \knop{Refresh} zoekt opnieuw naar aangesloten
+        Pico's.
+\end{stappen}
+
+\begin{letop}
+Er kan maar één programma tegelijk met de adapter praten. Sluit daarom eerst
+andere programma's die de USB-poort van de adapter gebruiken. Een Pico of
+Pico\,W heeft firmware 1.0.1 of nieuwer nodig.
+\end{letop}
+
+\subsection{Het venster}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+  \node[anchor=south west, inner sep=0pt] (img) at (0,0)
+    {\includegraphics[width=0.78\textwidth]{img/scherm-viewer}};
+  \begin{scope}[x={(img.south east)}, y={(img.north west)}]
+    \coordinate (menu) at (0.05,0.945);
+    \coordinate (port) at (0.30,0.90);
+    \coordinate (refresh) at (0.605,0.90);
+    \coordinate (enc) at (0.73,0.90);
+    \coordinate (conn) at (0.86,0.90);
+    \coordinate (png) at (0.95,0.90);
+    \coordinate (beeld) at (0.73,0.50);
+    \coordinate (status) at (0.10,0.04);
+    \coordinate (fps) at (0.79,0.045);
+    \coordinate (gap) at (0.91,0.045);
+    \aanwijzing{menu}{1}{(-0.04,0.945)}
+    \aanwijzing{port}{2}{(0.30,1.06)}
+    \aanwijzing{refresh}{3}{(0.605,1.06)}
+    \aanwijzing{enc}{4}{(0.73,1.06)}
+    \aanwijzing{conn}{5}{(0.86,1.06)}
+    \aanwijzing{png}{6}{(0.95,1.06)}
+    \aanwijzing{beeld}{7}{(1.04,0.50)}
+    \aanwijzing{status}{8}{(0.10,-0.07)}
+    \draw[aanwijslijn] (fps) -- (0.85,-0.07); \ankerpunt{fps}
+    \aanwijzing{gap}{9}{(0.85,-0.07)}
+  \end{scope}
+\end{tikzpicture}
+\caption{\viewer{} met een testbeeld van de \pc.}
+\label{fig:viewer}
+\end{figure*}
+
+\begin{legenda}
+  \item[1] \textbf{Menubalk}: \textbf{File} (\veld{Exit}), \textbf{Adapter}
+           (\veld{Connect} en \veld{Refresh ports}), \textbf{View}
+           (\veld{Fit to window}) en \textbf{Help}.
+  \item[2] \veld{Pico port}: de USB-poort van de adapter.
+  \item[3] \knop{Refresh}: zoek opnieuw naar Pico's.
+  \item[4] De manier van overbrengen. Laat deze op
+           \veld{PackBits (recommended)} staan; dat geeft bij tekst de
+           meeste beelden per seconde.
+  \item[5] \knop{Connect} of \knop{Disconnect}.
+  \item[6] \knop{Save PNG}: bewaar het beeld als schermafdruk.
+  \item[7] Het beeld van de \pc.
+  \item[8] \textbf{Statusregel}: \scherm{Live video} als er beeld binnenkomt,
+           of \scherm{No P2000T signal} als de \pc{} uit staat. Houd de muis
+           erboven om het versienummer van de firmware te zien.
+  \item[9] \veld{Viewer FPS} en \veld{Frame gap}: het aantal beelden per
+           seconde (hoogstens zo'n 25) en de langste wachttijd ertussen.
+\end{legenda}
+
+\subsection{Beeld en schermafdrukken}
+Het programma toont het beeld zo groot als het scherp kan in het venster.
+Met \menu{View}{Fit to window} vult het beeld het hele venster.
+
+\knop{Save PNG} bewaart het beeld als PNG-bestand van 480\,\texttimes\,480
+beeldpunten, hoe groot het venster ook is. Staat de \pc{} uit, dan toont het
+programma hetzelfde scherm als de monitor (\cref{sec:geensignaal}).
+
+Drukke schermen, zoals een testbeeld met veel kleurovergangen, komen
+langzamer binnen dan gewone tekst. Op de monitor blijft het beeld altijd
+60 keer per seconde ververst.

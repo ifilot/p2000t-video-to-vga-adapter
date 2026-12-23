@@ -1,0 +1,44 @@
+\section{Problemen oplossen}
+\label{sec:problemen}
+
+\newcommand\probleem[1]{\needspace{4\baselineskip}\subsubsection*{#1}}
+
+\probleem{Het lampje blijft uit en de monitor blijft zwart}
+De adapter krijgt geen stroom. Controleer de USB-kabel en de lader, of
+probeer een andere USB-poort. Op een Pico\,W blijft het lampje altijd uit:
+kijk dan of de monitor het scherm \scherm{NO CONNECTION} toont.
+
+\probleem{De monitor meldt zelf \emph{geen signaal}}
+Het lampje ademt of knippert, maar de monitor ziet niets. Controleer de
+VGA-kabel en kies in het menu van de monitor de VGA-ingang. De monitor moet
+640\,\texttimes\,480 bij 60\,Hz kunnen tonen.
+
+\probleem{De monitor toont \scherm{NO CONNECTION} terwijl de \pc{} aan staat}
+De adapter ontvangt geen beeld: het lampje ademt. Zet de \pc{} uit en
+controleer de DIN-6-kabel aan beide kanten.
+
+\probleem{Randen van letters zijn rafelig of flikkeren}
+Werk de firmware bij (\cref{sec:firmware}). Helpt dat niet, meld het dan
+(zie het \hyperref[sec:colofon]{colofon}).
+
+\probleem{Het beeld valt af en toe even weg}
+Werk de firmware bij tot minstens versie 1.0.1 (\cref{sec:firmware}). Die
+houdt op een Pico en Pico\,W het VGA-beeld stabiel.
+
+\probleem{Zwarte strepen op het scherm zonder signaal, of \scherm{USB errors}}
+Beide zijn opgelost in versie 1.0.2. Werk de firmware (\cref{sec:firmware})
+en \viewer{} bij.
+
+\probleem{Het programma vindt de adapter niet}
+De statusregel meldt \scherm{No Pico USB port detected}. Gebruik een
+USB-kabel die gegevens overbrengt, sluit programma's die de USB-poort van de
+adapter open hebben en klik op \knop{Refresh}. Een Pico of Pico\,W heeft
+firmware 1.0.1 of nieuwer nodig.
+
+\probleem{Na het bijwerken van de firmware werkt de adapter niet}
+Waarschijnlijk is het bestand voor een andere Pico gebruikt. Zet het goede
+bestand erop (\cref{sec:firmware}).
+
+\probleem{De schijf \bestand{RPI-RP2} of \bestand{RP2350} verschijnt niet}
+Houd de BOOTSEL-knop ingedrukt \emph{terwijl} u de USB-kabel insteekt, en
+gebruik een kabel die gegevens overbrengt.
