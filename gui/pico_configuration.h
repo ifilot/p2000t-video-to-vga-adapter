@@ -44,6 +44,20 @@ struct PicoConfiguration {
 /** Read the firmware version from the Pico's USB startup text. */
 QVersionNumber readPicoFirmwareVersion(const QByteArray &startupText);
 
+/**
+ * Find where the binary screen stream starts in data received after a
+ * stream request.
+ *
+ * Firmware since v0.3.0 answers `c` and `r` with a `SCREEN mode=binary`
+ * line and sends records only after it. Bytes before that line can be left
+ * over from an earlier session and must not be parsed as records. A line
+ * before the last startup banner belongs to such a session and is skipped.
+ *
+ * @return Offset just past the complete `SCREEN` line, or -1 when that line
+ *         has not fully arrived yet.
+ */
+qsizetype findScreenStreamStart(const QByteArray &received);
+
 /** Encode one fixed-size, CRC-protected host control packet. */
 QByteArray makePicoControlPacket(quint8 opcode, quint8 argument = 0,
                                  quint32 value = 0);

@@ -29,7 +29,49 @@ Linux desktop-inspired icon set embedded in the same resource bundle.
 
 When launched, the viewer attempts to connect to the first detected Pico USB
 CDC port and start the selected stream encoding. Manual port refresh and
-connect/disconnect controls remain available. Adapter > Configure Pico opens
+connect/disconnect controls remain available. File > Exit and
+Help > About provide the standard application menu entries.
+
+USB stream protocol v4 carries a 64-bit Pico monotonic capture-completion
+timestamp. The viewer accepts both v4/72-byte and legacy v3/64-byte headers
+and shows the timestamp in the status tooltip. It reads the Pico firmware
+version from the USB startup banner and uses it to reproduce the VGA version
+label and select Amber circuit or Beacon for artwork slot 3. If the banner
+is missing, it uses the viewer version for the label and assumes Amber
+circuit for v3 streams and Beacon for v4 streams.
+
+The status bar shows whether the viewer is receiving live video. **Viewer
+FPS** counts valid frames received over the last second. **Frame gap**
+shows the longest wait between incoming frames in each quarter-second,
+which makes brief pauses visible even when the frame rate stays near 25.
+Both charts keep approximately 15 seconds of history. A USB error count
+appears when the viewer rejects any records.
+
+Hover over the connection status to see the firmware version, Pico frame
+sequence, payload size, average USB data rate, and the Pico timestamp in
+microseconds since Pico startup. The USB stream normally sends every other
+capture, so the frame sequence can skip numbers.
+
+The firmware command `c` starts the recommended PackBits stream, `r` starts a
+raw stream, and `q` returns it to the normal USB console. Use a streaming-enabled firmware build for Pico, Pico W or Pico 2.
+On Pico W the default phase is +1. The viewer can use either stream encoding
+on all three boards. PackBits generally gives a higher frame rate on text.
+
+## Engineering build
+
+The released viewer only connects to the adapter, shows the picture and saves
+screenshots. Users never need to calibrate anything. For development,
+configure with `-DP2000T_ENGINEERING_TOOLS=ON`: the Adapter menu then gains
+the tools below, the Codex lab bridge starts, and the headless lab agent is
+built as well.
+
+```sh
+cmake -S gui -B build-gui-engineering -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DP2000T_ENGINEERING_TOOLS=ON
+cmake --build build-gui-engineering --parallel
+```
+
+**Adapter > Configure Pico** opens
 a modal with exact spin boxes for capture alignment, an artwork selector, an
 independent odd-line sampling-phase correction, and a whole-line sampling-rate
 trim, raw/guarded/sharp reconstruction and Pico 2 126 MHz window policies,
@@ -39,8 +81,7 @@ immediately for live debugging. Reload from Pico retrieves the saved flash
 copy, Factory reset restores the known-good firmware defaults and immediately
 persists them, and Save to Pico writes the current values as a CRC-protected
 persistent copy. These controls require
-firmware containing the matching structured control protocol. File > Exit and
-Help > About provide the standard application menu entries.
+firmware containing the matching structured control protocol.
 
 **Adapter > Capture calibration sweep** automates repeatable alignment tests
 against a static P2000T screen. Choose inclusive ranges for fine sample phase
@@ -71,10 +112,9 @@ contains every labeled retained frame, one modal PNG per candidate,
 [the engineering autotune guide](../docs/engineering-autotune.md) for the
 scoring definition and log schema.
 
-Internal lab builds include the separate, headless
-`p2000t-vid2vga-lab-agent.exe`. Public Windows packages contain the desktop
-viewer. The agent and viewer
-both support the same shared-directory **Codex lab bridge**. On a Windows
+The engineering build also produces the separate, headless
+`p2000t-vid2vga-lab-agent.exe`, which public Windows packages never include.
+The agent and the engineering viewer both support the same shared-directory **Codex lab bridge**. On a Windows
 development machine its default root is
 `D:\tmp\p2000t-codex-lab`. The repository client
 `tools/p2000t_lab.py` can query status, shut down the agent, or submit one
@@ -89,32 +129,7 @@ acknowledgement. Each run saves the request, exact frames and sequences, modal
 image, spatial/temporal metrics, firmware correction counters, and result JSON. See
 [the Codex lab guide](../docs/codex-lab.md).
 
-USB stream protocol v4 carries a 64-bit Pico monotonic capture-completion
-timestamp. The viewer accepts both v4/72-byte and legacy v3/64-byte headers
-and shows the timestamp in the status tooltip. It reads the Pico firmware
-version from the USB startup banner and uses it to reproduce the VGA version
-label and select Amber circuit or Beacon for artwork slot 3. If the banner
-is missing, it uses the viewer version for the label and assumes Amber
-circuit for v3 streams and Beacon for v4 streams.
-
-The status bar shows whether the viewer is receiving live video. **Viewer
-FPS** counts valid frames received over the last second. **Frame gap**
-shows the longest wait between incoming frames in each quarter-second,
-which makes brief pauses visible even when the frame rate stays near 25.
-Both charts keep approximately 15 seconds of history. A USB error count
-appears when the viewer rejects any records.
-
-Hover over the connection status to see the firmware version, Pico frame
-sequence, payload size, average USB data rate, and the Pico timestamp in
-microseconds since Pico startup. The USB stream normally sends every other
-capture, so the frame sequence can skip numbers.
-
-The firmware command `c` starts the recommended PackBits stream, `r` starts a
-raw stream, and `q` returns it to the normal USB console. Use a streaming-enabled firmware build for Pico, Pico W or Pico 2.
-On Pico W the default phase is +1. The viewer can use either stream encoding
-on all three boards. PackBits generally gives a higher frame rate on text.
-
-## High-resolution diagnostics (Pico 2 only)
+### High-resolution diagnostics (Pico 2 only)
 
 **Adapter > Record high-resolution diagnostics** records a lossless CSYNC
 timing trace followed by repeated 252 MHz raw RGBS bursts covering up to sixteen
@@ -169,7 +184,7 @@ preparing a self-contained deployment directory:
 
 ```powershell
 gui/packaging/create_windows_installer.ps1 `
-  -Stage dist/viewer -Version 1.0.1 `
+  -Stage dist/viewer -Version 1.0.2 `
   -Output dist/p2000t-vid2vga-capture-windows-setup.exe `
   -WorkDirectory installer-work
 ```

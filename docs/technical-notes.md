@@ -124,6 +124,9 @@ The VGA output still runs at 60 Hz.
 
 ## Advanced viewer tools
 
+These tools are only in the engineering build of the viewer, configured with
+`-DP2000T_ENGINEERING_TOOLS=ON`. See the [viewer guide](../gui/README.md#engineering-build).
+
 Use **Adapter > Configure Pico** to adjust alignment, the independent
 odd-line phase correction, and the horizontal sampling-rate trim; choose the
 two-tap or 126 MHz window reconstruction; choose the no-connection artwork;

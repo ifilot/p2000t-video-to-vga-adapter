@@ -19,6 +19,7 @@
 #include "p2000t_packbits.h"
 #include "p2000t_reconstruction.h"
 #include "p2000t_stream_protocol.h"
+#include "hardware/sync.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
 #include "tusb.h"
@@ -477,7 +478,23 @@ void p2000t_usb_stream_start(bool allow_packbits) {
     stream_active = true;
 }
 
+/**
+ * @brief Drop stream bytes still queued in the CDC transmit FIFO.
+ *
+ * TinyUSB keeps that FIFO when the host closes the port. Without this, the
+ * tail of an abandoned record reaches the next program that opens the port,
+ * ahead of the startup banner. The stdio USB task that drains the FIFO runs
+ * in an interrupt on this core, so mask interrupts for the few cycles the
+ * index reset takes. VGA runs on the other core.
+ */
+static void discard_queued_stream_bytes(void) {
+    const uint32_t interrupts = save_and_disable_interrupts();
+    tud_cdc_write_clear();
+    restore_interrupts(interrupts);
+}
+
 void p2000t_usb_stream_stop(void) {
+    const bool was_active = stream_active;
     stream_active = false;
     tx_active = false;
     configuration_pending = false;
@@ -487,6 +504,9 @@ void p2000t_usb_stream_stop(void) {
     packbits_input_offset = 0u;
     packbits_staging_size = 0u;
     packbits_staging_offset = 0u;
+    if (was_active) {
+        discard_queued_stream_bytes();
+    }
 }
 
 void p2000t_usb_stream_queue_configuration(const uint8_t *payload,

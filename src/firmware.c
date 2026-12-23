@@ -207,18 +207,21 @@ static bool status_led_previous_signal_present;
 static bool status_led_state_initialized;
 #endif
 
-#if PICO_RP2040
-/* pico_scanvideo_dpi drives H/V sync with PIO0 SM3. TXSTALL is sticky,
- * so count polling intervals with a stall, not individual missed pulses. */
+/* pico_scanvideo_dpi drives H/V sync with PIO0 SM3 and pixels with SM0.
+ * TXSTALL is sticky, so count polling intervals with a stall, not
+ * individual missed pulses. */
 static uint32_t sync_stall_intervals;
+static uint32_t scanline_stall_intervals;
 static void check_sync_fifo(void) {
-    const uint32_t mask = 1u << (PIO_FDEBUG_TXSTALL_LSB + 3u);
-    if (pio0->fdebug & mask) {
-        pio0->fdebug = mask;
-        ++sync_stall_intervals;
+    const uint32_t sync_mask = 1u << (PIO_FDEBUG_TXSTALL_LSB + 3u);
+    const uint32_t scanline_mask = 1u << (PIO_FDEBUG_TXSTALL_LSB + 0u);
+    const uint32_t stalled = pio0->fdebug & (sync_mask | scanline_mask);
+    if (stalled != 0u) {
+        pio0->fdebug = stalled;
+        sync_stall_intervals += (stalled & sync_mask) != 0u;
+        scanline_stall_intervals += (stalled & scanline_mask) != 0u;
     }
 }
-#endif
 
 /** Incremental structured-control packet receiver. */
 static uint8_t control_packet[P2000T_CONTROL_PACKET_SIZE];
@@ -489,8 +492,10 @@ static void print_status(void) {
            sample_reconstruction_name(current_reconstruction_mode),
            capture.stale_frames_replaced, vga_frames, swaps, repeats, lost,
            id_gaps, sequence, artwork + 1u);
+    printf("VGA sync_stall_intervals=%" PRIu32
+           " scanline_stall_intervals=%" PRIu32 "\n",
+           sync_stall_intervals, scanline_stall_intervals);
 #if PICO_RP2040
-    printf("VGA sync_stall_intervals=%" PRIu32 "\n", sync_stall_intervals);
 #if defined(P2000T_EDGE_CORRECTION)
     printf("Capture engine=two-tap sync=WAIT edge_repair=%s\n",
            current_reconstruction_mode == P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW
@@ -544,6 +549,9 @@ static void print_help(void) {
 
 /** Enter the continuous binary RGB111 screen interface. */
 static void enter_screen_mode(bool allow_packbits) {
+    /* Drop a running stream first: stopping it clears the USB FIFO, which
+       must not discard the SCREEN line the viewer waits for. */
+    p2000t_usb_stream_stop();
     printf("SCREEN mode=binary version=%u width=%u height=%u fps=25 "
            "header=%u payload=%u format=planar-rgb111 encoding=%s "
            "flow=continuous exit=q\n",
@@ -1325,9 +1333,7 @@ int main(void) {
 
     bool announced = false;
     while (true) {
-#if PICO_RP2040
         check_sync_fifo();
-#endif
 #if defined(PICO_RP2350) && PICO_RP2350
         const bool capture_work_pending = p2000t_capture_service();
 #else

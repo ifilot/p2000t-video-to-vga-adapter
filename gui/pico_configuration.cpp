@@ -52,6 +52,19 @@ void storeU32(char *destination, quint32 value) {
 
 } // namespace
 
+qsizetype findScreenStreamStart(const QByteArray &received) {
+    const QByteArray banner("\nP2000T VID2VGA firmware v");
+    const QByteArray line("SCREEN mode=binary ");
+    const qsizetype bannerAt = received.lastIndexOf(banner);
+    const qsizetype lineAt =
+        received.indexOf(line, bannerAt < 0 ? 0 : bannerAt);
+    if (lineAt < 0) {
+        return -1;
+    }
+    const qsizetype lineEnd = received.indexOf('\n', lineAt);
+    return lineEnd < 0 ? -1 : lineEnd + 1;
+}
+
 QVersionNumber readPicoFirmwareVersion(const QByteArray &startupText) {
     const QByteArray prefix("\nP2000T VID2VGA firmware v");
     const qsizetype start = startupText.indexOf(prefix);

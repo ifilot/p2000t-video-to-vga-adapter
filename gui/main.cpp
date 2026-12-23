@@ -68,6 +68,14 @@ namespace {
 constexpr qsizetype kMaximumPayloadSize = 65536;
 constexpr qsizetype kMaximumStartupTextSize = 8192;
 
+#if defined(P2000T_ENGINEERING_TOOLS)
+constexpr bool kEngineeringTools = true;
+#else
+/* Public builds only connect, show and save the picture. Tuning tools and
+   the Codex lab bridge need -DP2000T_ENGINEERING_TOOLS=ON. */
+constexpr bool kEngineeringTools = false;
+#endif
+
 quint16 loadU16(const char *data) {
     const auto *bytes = reinterpret_cast<const unsigned char *>(data);
     return static_cast<quint16>(bytes[0]) |
@@ -570,7 +578,9 @@ class CaptureWindow final : public QMainWindow {
                 [this] { toggleConnection(); });
         connect(save_, &QPushButton::clicked, this, [this] { saveFrame(); });
 
-        initializeCodexLabBridge();
+        if (kEngineeringTools) {
+            initializeCodexLabBridge();
+        }
 
         refreshPorts();
         if (ports_->count() == 0) {
@@ -609,7 +619,7 @@ class CaptureWindow final : public QMainWindow {
                 [this] { toggleConnection(); });
         auto *refresh = adapter->addAction(QStringLiteral("&Refresh ports"));
         connect(refresh, &QAction::triggered, this, [this] { refreshPorts(); });
-        adapter->addSeparator();
+        adapter->addSeparator()->setVisible(kEngineeringTools);
 
         configuration_action_ = adapter->addAction(
             QIcon(QStringLiteral(":/icons/retro/configure.png")),
@@ -649,6 +659,12 @@ class CaptureWindow final : public QMainWindow {
         connect(diagnostic_action_, &QAction::triggered, this,
                 [this] { startDiagnosticCapture(); });
         diagnostic_action_->setEnabled(false);
+        for (QAction *tool :
+             {configuration_action_, calibration_sweep_action_,
+              engineering_autotune_action_, codex_lab_action_,
+              diagnostic_action_}) {
+            tool->setVisible(kEngineeringTools);
+        }
 
         auto *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
         auto *fit = viewMenu->addAction(QStringLiteral("&Fit to window"));
@@ -1104,6 +1120,8 @@ class CaptureWindow final : public QMainWindow {
         connected_ = true;
         last_signal_present_ = false;
         awaiting_first_header_ = true;
+        awaiting_stream_start_ = true;
+        startup_text_.clear();
         configuration_ = PicoConfiguration{};
         receive_buffer_.clear();
         crc_errors_ = 0;
@@ -2706,6 +2724,7 @@ class CaptureWindow final : public QMainWindow {
             return;
         }
         receive_buffer_.clear();
+        awaiting_stream_start_ = true;
         const char command =
             static_cast<char>(encoding_->currentData().toInt());
         QByteArray request(1, command);
@@ -3422,13 +3441,30 @@ class CaptureWindow final : public QMainWindow {
             parseDiagnosticRecords();
             return;
         }
+        if (awaiting_stream_start_) {
+            // Bytes before the SCREEN reply can be the tail of a record the
+            // Pico had queued when an earlier stream stopped. Parsing them
+            // would fail the CRC check and hide the startup banner.
+            const qsizetype stream_start =
+                findScreenStreamStart(receive_buffer_);
+            if (stream_start < 0) {
+                if (receive_buffer_.size() > kMaximumStartupTextSize) {
+                    receive_buffer_.remove(
+                        0, receive_buffer_.size() - kMaximumStartupTextSize);
+                }
+                return;
+            }
+            if (awaiting_first_header_) {
+                startup_text_ = receive_buffer_.left(stream_start);
+            }
+            receive_buffer_.remove(0, stream_start);
+            awaiting_stream_start_ = false;
+        }
         const QByteArray magic(P2000T_STREAM_MAGIC, 4);
         while (true) {
             const qsizetype magic_offset = receive_buffer_.indexOf(magic);
             if (magic_offset < 0) {
-                const qsizetype keep = awaiting_first_header_
-                                           ? kMaximumStartupTextSize
-                                           : magic.size() - 1;
+                const qsizetype keep = magic.size() - 1;
                 if (receive_buffer_.size() > keep) {
                     receive_buffer_.remove(0, receive_buffer_.size() - keep);
                 }
@@ -3460,7 +3496,7 @@ class CaptureWindow final : public QMainWindow {
                 return;
             }
             if (awaiting_first_header_) {
-                const auto banner = receive_buffer_.left(magic_offset);
+                const QByteArray &banner = startup_text_;
                 const auto firmwareVersion = readPicoFirmwareVersion(banner);
                 rp2040_ = banner.contains(" -- RP2040");
                 pico_w_ = banner.contains(" -- RP2040 / Pico W");
@@ -3778,6 +3814,8 @@ class CaptureWindow final : public QMainWindow {
     QString calibration_directory_;
     bool connected_ = false;
     bool awaiting_first_header_ = true;
+    bool awaiting_stream_start_ = true;
+    QByteArray startup_text_;
     bool beacon_artwork_ = true;
     bool last_signal_present_ = false;
     bool calibration_sweep_active_ = false;
@@ -3851,8 +3889,9 @@ int main(int argc, char *argv[]) {
 #if defined(P2000T_LAB_AGENT_ONLY)
     const bool headless = true;
 #else
-    const bool headless = QCoreApplication::arguments().contains(
-        QStringLiteral("--lab-headless"));
+    const bool headless =
+        kEngineeringTools && QCoreApplication::arguments().contains(
+                                 QStringLiteral("--lab-headless"));
 #endif
     QCoreApplication::setApplicationName(
         headless ? QStringLiteral("P2000T Lab Agent")

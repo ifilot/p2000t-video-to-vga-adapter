@@ -46,6 +46,38 @@ int main() {
             "\nP2000T VID2VGA firmware v1.0x.0 -- RP2350\n").isNull()) {
         return 1;
     }
+    {
+        // A stopped stream can leave a stale record in the Pico's USB FIFO.
+        // It arrives before the next banner and must be skipped.
+        const QByteArray stale =
+            QByteArray(P2000T_STREAM_MAGIC, 4) + QByteArray(900, '\x5a');
+        const QByteArray banner =
+            "\r\nP2000T VID2VGA firmware v1.0.0 -- RP2350 / Pico 2\r\n"
+            "Input: CSYNC=GP17\r\n";
+        const QByteArray screen =
+            "SCREEN mode=binary version=4 width=480 height=240 fps=25 "
+            "header=72 payload=43200 format=planar-rgb111 "
+            "encoding=packbits+raw flow=continuous exit=q\r\n";
+        const QByteArray record = QByteArray(P2000T_STREAM_MAGIC, 4) + "data";
+        const QByteArray connected = stale + banner + screen + record;
+        if (findScreenStreamStart(connected) !=
+                connected.size() - record.size() ||
+            findScreenStreamStart(stale + banner) != -1 ||
+            findScreenStreamStart(stale + banner + screen.left(30)) != -1 ||
+            findScreenStreamStart(screen + record) != screen.size() ||
+            findScreenStreamStart(
+                "\r\nUSB screen stream stopped.\r\n" + screen + record) !=
+                30 + screen.size()) {
+            return 1;
+        }
+        // A SCREEN line from an earlier session precedes a newer banner.
+        const QByteArray earlier = screen + stale + banner;
+        if (findScreenStreamStart(earlier) != -1 ||
+            findScreenStreamStart(earlier + screen) !=
+                earlier.size() + screen.size()) {
+            return 1;
+        }
+    }
     const QByteArray packet = makePicoControlPacket(P2000T_CONTROL_SET_PHASE, 0,
                                                     static_cast<quint32>(-7));
     assert(packet.size() == P2000T_CONTROL_PACKET_SIZE);

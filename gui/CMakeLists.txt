@@ -3,7 +3,7 @@
 
 cmake_minimum_required(VERSION 3.21)
 
-project(p2000t_vid2vga_capture VERSION 1.0.1 LANGUAGES CXX)
+project(p2000t_vid2vga_capture VERSION 1.0.2 LANGUAGES CXX)
 
 file(WRITE "${CMAKE_BINARY_DIR}/package-version.txt" "${PROJECT_VERSION}\n")
 
@@ -36,46 +36,40 @@ set(P2000T_HOST_SOURCES
     resources.qrc
 )
 
-qt_add_executable(p2000t-vid2vga-capture ${P2000T_HOST_SOURCES})
-qt_add_executable(p2000t-vid2vga-lab-agent ${P2000T_HOST_SOURCES})
+option(P2000T_ENGINEERING_TOOLS
+    "Add calibration, autotune, diagnostics and the Codex lab bridge to the viewer, and build the lab agent"
+    OFF)
 
-foreach(host_target p2000t-vid2vga-capture p2000t-vid2vga-lab-agent)
+qt_add_executable(p2000t-vid2vga-capture ${P2000T_HOST_SOURCES})
+set(P2000T_HOST_TARGETS p2000t-vid2vga-capture)
+if(P2000T_ENGINEERING_TOOLS)
+    qt_add_executable(p2000t-vid2vga-lab-agent ${P2000T_HOST_SOURCES})
+    list(APPEND P2000T_HOST_TARGETS p2000t-vid2vga-lab-agent)
+    target_compile_definitions(p2000t-vid2vga-capture PRIVATE
+        P2000T_ENGINEERING_TOOLS=1)
+    target_compile_definitions(p2000t-vid2vga-lab-agent PRIVATE
+        P2000T_ENGINEERING_TOOLS=1 P2000T_LAB_AGENT_ONLY=1)
+endif()
+
+foreach(host_target IN LISTS P2000T_HOST_TARGETS)
     target_include_directories(${host_target} PRIVATE
         ${CMAKE_CURRENT_LIST_DIR}/../src)
     target_compile_definitions(${host_target} PRIVATE
         P2000T_VIEWER_VERSION="${PROJECT_VERSION}")
     target_link_libraries(${host_target} PRIVATE Qt6::Widgets)
+    if(MSVC)
+        target_compile_options(${host_target} PRIVATE /W4)
+    else()
+        target_compile_options(${host_target} PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+    if(WIN32)
+        target_sources(${host_target} PRIVATE p2000t-capture.rc)
+        target_compile_definitions(${host_target} PRIVATE
+            NOMINMAX WIN32_LEAN_AND_MEAN)
+        target_link_libraries(${host_target} PRIVATE setupapi)
+    endif()
+    set_target_properties(${host_target} PROPERTIES WIN32_EXECUTABLE TRUE)
 endforeach()
-target_compile_definitions(p2000t-vid2vga-lab-agent PRIVATE
-    P2000T_LAB_AGENT_ONLY=1)
-
-if(MSVC)
-    target_compile_options(p2000t-vid2vga-capture PRIVATE /W4)
-    target_compile_options(p2000t-vid2vga-lab-agent PRIVATE /W4)
-else()
-    target_compile_options(p2000t-vid2vga-capture PRIVATE
-        -Wall -Wextra -Wpedantic)
-    target_compile_options(p2000t-vid2vga-lab-agent PRIVATE
-        -Wall -Wextra -Wpedantic)
-endif()
-
-if(WIN32)
-    target_sources(p2000t-vid2vga-capture PRIVATE p2000t-capture.rc)
-    target_sources(p2000t-vid2vga-lab-agent PRIVATE p2000t-capture.rc)
-    target_compile_definitions(p2000t-vid2vga-capture PRIVATE
-        NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_compile_definitions(p2000t-vid2vga-lab-agent PRIVATE
-        NOMINMAX WIN32_LEAN_AND_MEAN)
-    target_link_libraries(p2000t-vid2vga-capture PRIVATE setupapi)
-    target_link_libraries(p2000t-vid2vga-lab-agent PRIVATE setupapi)
-endif()
-
-set_target_properties(p2000t-vid2vga-capture PROPERTIES
-    WIN32_EXECUTABLE TRUE
-)
-set_target_properties(p2000t-vid2vga-lab-agent PROPERTIES
-    WIN32_EXECUTABLE TRUE
-)
 
 install(TARGETS p2000t-vid2vga-capture
     RUNTIME DESTINATION .)

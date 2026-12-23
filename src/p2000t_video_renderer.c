@@ -19,6 +19,7 @@
 #include "p2000t_no_signal_layout.h"
 #include "p2000t_palette.h"
 #include "p2000t_reconstruction.h"
+#include "hardware/regs/addressmap.h"
 #include "pico/scanvideo/composable_scanline.h"
 #include "pico/stdlib.h"
 
@@ -68,6 +69,7 @@ static volatile uint32_t active_reconstruction;
 
 /** Two RGB444 pixels for each packed pair in each artwork palette. */
 static uint32_t no_signal_byte_colors[P2000T_NO_SIGNAL_ARTWORK_COUNT][256];
+
 
 /**
  * @brief Resolve an artwork selection to its flash-resident asset.
@@ -304,8 +306,28 @@ void __not_in_flash_func(p2000t_video_render_no_signal_scanline)(
 
     const uint8_t *image = no_signal_image(artwork);
     const uint32_t *color_pairs = no_signal_byte_colors[artwork];
+#if PICO_RP2350
+    /* A full artwork is 76.8 KB per frame, far more than the 16 KB XIP
+     * cache. Read it through the uncached, non-allocating flash window so
+     * it does not evict the control core's code: cache misses there, inside
+     * interrupt-disabled sections, delay scanvideo's scanline DMA and show
+     * up as black lines. Word reads keep one row at about 80 transactions,
+     * well inside the two VGA lines each artwork row covers. */
+    /* volatile keeps these as inline 32-bit loads, not a flash memcpy. */
+    const volatile uint32_t *source_words = (const volatile uint32_t *)(
+        (uintptr_t)&image[NO_SIGNAL_PALETTE_BYTES +
+                          y * NO_SIGNAL_PACKED_BYTES_PER_LINE] -
+        XIP_BASE + XIP_NOCACHE_NOALLOC_BASE);
+    hard_assert(((uintptr_t)source_words & 3u) == 0u);
+    uint32_t row_words[NO_SIGNAL_PACKED_BYTES_PER_LINE / 4];
+    for (unsigned index = 0; index < count_of(row_words); ++index) {
+        row_words[index] = source_words[index];
+    }
+    const uint8_t *image_row = (const uint8_t *)row_words;
+#else
     const uint8_t *image_row =
         &image[NO_SIGNAL_PALETTE_BYTES + y * NO_SIGNAL_PACKED_BYTES_PER_LINE];
+#endif
     uint16_t *tokens = (uint16_t *)scanline_buffer->data;
     tokens[0] = COMPOSABLE_RAW_RUN;
     const uint32_t first_pair = color_pairs[image_row[0]];

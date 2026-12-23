@@ -2,6 +2,22 @@
 
 Notable project changes are recorded here.
 
+## 1.0.2
+
+- Fixed USB errors reported right after the viewer connects. Stopping a
+  stream left part of a record in the Pico's USB buffer, which reached the
+  next connection ahead of the startup banner. The firmware now discards
+  it, and the viewer ignores anything before the stream starts, so it also
+  reads the firmware version correctly from older firmware.
+- Fixed black lines on the Pico 2 "no connection" screen. The artwork is now
+  read past the flash cache, so it no longer evicts the control core's code
+  and delays VGA scanlines.
+- The `s` status command reports VGA sync and scanline stalls on every board.
+- Simplified the released viewer: it connects, shows and saves the picture.
+  Picture settings, calibration, autotune, diagnostics and the Codex lab
+  bridge are now only in an engineering build
+  (`-DP2000T_ENGINEERING_TOOLS=ON`).
+
 ## 1.0.1
 
 - Added raw and PackBits USB screen capture for Pico and Pico W. The Windows
