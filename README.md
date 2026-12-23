@@ -48,7 +48,8 @@ The adapter has three connections:
 | Micro-USB (on the Pico) | A 5 V USB power supply, or a PC for the viewer |
 
 The PCB design files are in [`pcb/`](pcb) and the 3D-printed enclosure is in
-[`enclosure/`](enclosure).
+[`enclosure/`](enclosure). For a flush-mounted Pico W (RP2040), use the
+[v2w tray and top plate](enclosure/v2w.md).
 
 ## Getting started
 
