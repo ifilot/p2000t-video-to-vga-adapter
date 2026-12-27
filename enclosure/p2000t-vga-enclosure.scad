@@ -1,504 +1,389 @@
 // SPDX-FileCopyrightText: 2026 Ivo Filot <ivo@ivofilot.nl>
 // SPDX-License-Identifier: CERN-OHL-S-2.0
-//
-// P2000T video-to-VGA adapter -- parametric enclosure
-//
-// A closed two-part case for the adapter PCB, styled after the Philips P2000T:
-// a light-grey base band and a dark lid with the P2000T's ribbed rear grille,
-// a badge plate and a separate P2000T-style keycap for the RESET button.
-//
-//   * base : light tray that carries the PCB on four standoffs; prints upright.
-//   * lid  : dark cover that encloses the VGA/DIN connectors; prints upside down
-//            (flat top on the bed), no supports needed.
-//   * key  : RESET keycap, drops into the lid before closing; prints cap-down.
-//
-// Assembly: put the lid upside down on the table, drop the keycap into its hole,
-// lay the PCB in (components down), put the base on top and fasten with four
-// M3x10 screws from below into M3 heat-set inserts in the lid bosses.
-//
-// Coordinates: origin at the PCB centre, PCB bottom face at z = 0,
-// +x towards the DIN socket, +y towards the back (Pico USB notch).
-// All PCB positions are taken from pcb/p2000t-video-to-vga-adapter.kicad_pcb.
+// P2000T video-to-VGA adapter enclosure v2.1. Adapted from the P2000M v2.1 case.
+// Millimetres. Origin below A1 (KiCad 153.67, 82.55) on the PCB underside.
+// +Y points to USB. The left edge is 0.254 mm closer to A1 than on the M.
 
-/* [Render] */
-part = "assembly"; // [assembly, exploded, base, lid, key, fitcheck]
-show_pcb = true;   // mock PCB + connectors in assembly views
-$fn = 48;
+/* [View] */
+part = "assembled"; // [assembled, exploded, fitcheck, top, bottom, boot, reset, reset-4.3, reset-fit, pipe, pipe-xl, pipe-test-xl, feet, screw, fit-test, controls-test, test-plate, tray-frame, lid-frame]
+separation = 32; // [20:1:100]
+show_board = true;
 
-/* [Connector dimensions -- verify against your parts] */
-// SDF-60J DIN socket body height above PCB top
-din_h = 20.5;
-// Amphenol ICD15S13E4GV00LF flange height
-vga_flange_h = 12.58;
-// flange bottom relative to PCB top (negative if it hangs below the PCB top)
-vga_flange_z0 = 0;
-// Pico micro-USB: face position (y) and centre height above main PCB top
-usb_face_y = 26.8;
-usb_center_h = 2.35;
-// USB plug overmold opening (width, height)
-usb_open = [13.0, 9.5];
-// 6x6 tact switch (SW1): actuator top above PCB top
-sw_h = 5.0;
-// optional: fit vertical test headers J2/J3/J4 in the mock
-show_headers = true;
+/* [Print fit] */
+pilot_diameter = 2.50;
+guide_gap = 0.10; // [0.05:0.05:0.20]
+button_clearance = 0.20; // [0.15:0.05:0.35]
+heatsink_opening = 11; // [9:0.5:18]
+boot_height = 5.10;  // top of unpressed switch above adapter PCB underside
+reset_above_pcb = 5.50; // top of unpressed SW1 above the PCB top surface
+free_play = 0.15;
+foot_diameter = 8;
+foot_height = 2;
+foot_recess = 0.8;
 
-/* [Enclosure] */
-clr = 0.4;          // PCB edge to inner wall
-wall = 2.4;         // side wall thickness
-floor_t = 2.0;      // base floor
-under = 3.5;        // space under the PCB (THT leads)
-top_t = 2.0;        // lid top skin
-headroom = 1.0;     // above the tallest part (DIN socket)
-lip_t = 1.2;        // base alignment lip thickness
-lip_h = 2.0;        // base alignment lip height
-lip_clr = 0.15;     // lip to lid skirt gap
-front_bevel = 5;    // 45 deg bevel on the lid's front top edge
-edge_ch = 1.0;      // small chamfer on the lid's other top edges
-seam_ch = 0.6;      // shadow-line chamfer at the base/lid seam
-grille = true;      // P2000T rib grille on the rear of the lid
-labels = true;      // engraved port labels and badge
+/* [Hidden] */
+$fn=48;
+eps=0.02;
+pcb=1.6;
+reset_height=pcb+reset_above_pcb;
+rim=6.6;
+cap=6.8;
+face=9.1;
+floor_z=-6.5;
+pilot_depth=4.65;
+seat=4.0; // 8 mm under-head length gives 4 mm insertion
+seam=0.55;
+rp2350_xy=[0,-0.5]; // Pico 2 package centre, same as the P2000T v2 window
+boot_xy=[-3.5,13.5];
+reset_xy=[25.4,-26.67];
+pipe_xy=[-6.55,20.30];
+button_r=2.2;
+flange_r=3.2;
+flange_z=7.45;
+cone_top=flange_z+flange_r-button_r;
+flange_thickness=0.65;
+button_z=9.95;
+assert(pilot_diameter>0 && pilot_diameter<3);
+assert(guide_gap>0 && guide_gap<=0.2 && button_clearance>0);
+assert(foot_recess>0 && foot_recess<1.1 && foot_height>foot_recess);
+assert(min(boot_height,reset_height)>0 && free_play>=0);
 
-/* [Fasteners] */
-use_inserts = true; // true: M3 heat-set inserts, false: self-tapping M3
-insert_d = 4.1;
-insert_depth = 6.0;
-screw_d = 3.4;
-head_d = 6.4;
-head_depth = 3.0;
-boss_r = 3.4;
-feet = true;        // recesses for 10 mm rubber bumpers
-foot_d = 10.4;
-
-// ---------------------------------------------------------------------------
-// PCB geometry (from KiCad, board centre = origin, y flipped so +y = back)
-board_hw = 41.783;          // half width  (83.566 mm)
-board_hd = 34.290;          // half depth  (68.58 mm)
-board_r = 3.0;
-notch_x = [-11.557, 11.303];
-notch_y0 = 26.035;          // notch floor (board edge) at the back
-pcb_t = 1.6;
-holes = [[-37.973, -30.48], [37.973, -30.48], [-37.973, 30.48], [37.973, 30.48]];
-
-vga_face_x = -42.037;       // front of the VGA flange
-vga_y = 6.653;              // VGA centre line
-vga_flange_w = 30.81;
-din_face_x = 41.329;        // front face of the DIN socket
-din_y = [3.54, 24.24];      // DIN body extent
-din_w = 20.7;
-pico_c = [-0.127, 0];
-led_xy = [-5.95, 20.65];    // Pico LED (GP25)
-boot_xy = [-3.70, 13.35];   // Pico BOOTSEL
-sw_xy = [25.273, -26.67];   // SW1 RESET
-
-// ---------------------------------------------------------------------------
-// Derived levels
-z_pcb = pcb_t;                          // PCB top = parting plane
-z0 = -under - floor_t;                  // base bottom
-z_floor = -under;                       // base floor top
-z_ceil = z_pcb + din_h + headroom;      // lid ceiling
-z_top = z_ceil + top_t;                 // lid top surface
-
-cav = [board_hw + clr, board_hd + clr]; // inner cavity half sizes
-cav_r = board_r + clr;
-out = cav + [wall, wall];
-out_r = cav_r + wall;
-
-eps = 0.01;
-
-// ---------------------------------------------------------------------------
-// 2D helpers
-module rrect(h, r) { offset(r = r) square(2 * (h - [r, r]), center = true); }
-module cav2d(grow = 0) { rrect(cav + [grow, grow], cav_r + grow); }
-module out2d(grow = 0) { rrect(out + [grow, grow], out_r + grow); }
-
-// thin horizontal slab of a 2D shape at height z
-module slab(z) { translate([0, 0, z]) linear_extrude(eps) children(); }
-
-// prism with chamfered bottom (cb) and top (ct) edges, built as a convex hull
-module chamfer_prism(za, zb, cb, ct) {
-    hull() {
-        slab(za) offset(delta = -cb) children();
-        slab(za + cb) children();
-        slab(zb - ct - eps) children();
-        slab(zb - eps) offset(delta = -ct) children();
-    }
+module at(p,z=0) { translate([p[0],p[1],z]) children(); }
+module pads() {
+    for(x=[-32,32],y=[-25,25]) translate([x,y]) children();
 }
 
-// rounded rectangle in the YZ plane, extruded along x
-module yz_rrect(x0, x1, yc, zc, w, h, r) {
-    translate([x0, yc, zc]) rotate([90, 0, 90])
-        linear_extrude(x1 - x0) offset(r = r) square([w - 2 * r, h - 2 * r], center = true);
+// Offsets are measured from the tray cavity, 0.20 mm outside Edge.Cuts.
+// Only the two outside arcs differ between the left and right halves.
+// Keep the recessed USB neck fixed while rounding the exposed edges.
+left=-41.656;
+right=41.910;
+clearance=.20;
+usb_y=26.035+clearance;
+usb_half=4.75;
+
+function arc(cx,cy,r,a,b,steps=16) =
+    [for(i=[0:steps]) let(t=a+(b-a)*i/steps)
+        [cx+r*cos(t),cy+r*sin(t)]];
+function half_outline(width,d,neck) = concat(
+    arc(width-3,-31.29,3+clearance+d,-90,0),
+    arc(width-3, 31.29,3+clearance+d,0,90),
+    arc(14.43,31.29,3+clearance+neck,90,180),
+    arc(8.43,29.035,3-clearance-neck,0,-90)
+);
+function contour(d,neck) =
+    let(west=half_outline(-left,d,neck))
+    concat(half_outline(right,d,neck),
+           [for(i=[len(west)-1:-1:0]) [-west[i][0],west[i][1]]]);
+
+module shell_blank(d,low,high) {
+    translate([0,0,low]) linear_extrude(high-low) polygon(contour(d,d));
 }
-// rounded rectangle in the XZ plane, extruded along y
-module xz_rrect(y0, y1, xc, zc, w, h, r) {
-    translate([xc, y1, zc]) rotate([90, 0, 0])
-        linear_extrude(y1 - y0) offset(r = r) square([w - 2 * r, h - 2 * r], center = true);
-}
-
-// ---------------------------------------------------------------------------
-// Port openings, shared by base and lid
-vga_open_w = vga_flange_w + 1.6;
-vga_open_z1 = z_pcb + vga_flange_z0 + vga_flange_h + 0.6;
-din_open_w = din_w + 1.0;
-din_open_z1 = z_pcb + din_h + 0.5;
-usb_zc = z_pcb + usb_center_h;
-
-vga_open_z0 = min(z_pcb, z_pcb + vga_flange_z0 - 0.3) - eps;
-
-module clip_above(z) {
-    intersection() { children(); translate([-200, -200, z]) cube(400); }
-}
-
-// VGA: U-shaped recess around the flange, open towards the parting plane.
-// The cutters reach 2 mm below their real bottom so the U has square lower
-// corners; port_cutters() clips them.
-module vga_cut() {
-    vz0 = vga_open_z0;
-    yz_rrect(-out[0] - 1, -cav[0] + 0.6, vga_y, (vz0 + vga_open_z1) / 2 - 1,
-             vga_open_w, vga_open_z1 - vz0 + 2, 1.5);
-    // outside flare
-    hull() {
-        yz_rrect(-out[0] + 0.8, -out[0] + 0.81, vga_y, (vz0 + vga_open_z1) / 2 - 1,
-                 vga_open_w, vga_open_z1 - vz0 + 2, 1.5);
-        yz_rrect(-out[0] - 1, -out[0], vga_y, (vz0 + vga_open_z1) / 2 - 1,
-                 vga_open_w + 3.6, vga_open_z1 - vz0 + 2 + 3.6, 3.3);
-    }
+module mounts() {
+    for(x=[left+3.81,right-3.81],y=[-30.48,30.48])
+        translate([x,y]) children();
 }
 
-module port_cutters() {
-    clip_above(vga_open_z0) vga_cut();
-    clip_above(z_pcb - eps) din_cut();
-    usb_cut();
+// Match the VGA and DIN-6 openings of the P2000T v2w plate.
+// Begin just below the top of the PCB and continue through the cap.
+module side_ports(height) {
+    for(p=[[-46,-24.158,-9.984,23.290],  // J5, centred at Y=6.653
+           [20.912,46,2.790,24.990]])    // J1, centred at Y=13.890
+        translate([p[0],p[2],pcb-.2])
+            cube([p[1]-p[0],p[3]-p[2],height]);
 }
 
-// DIN: U-shaped recess in front of the socket face
-module din_cut() {
-    dyc = (din_y[0] + din_y[1]) / 2;
-    yz_rrect(din_face_x - 0.3, out[0] + 1, dyc, (z_pcb + din_open_z1) / 2 - 1,
-             din_open_w, din_open_z1 - z_pcb + 2, 5);
-    hull() {
-        yz_rrect(out[0] - 0.81, out[0] - 0.8, dyc, (z_pcb + din_open_z1) / 2 - 1,
-                 din_open_w, din_open_z1 - z_pcb + 2, 5);
-        yz_rrect(out[0], out[0] + 1, dyc, (z_pcb + din_open_z1) / 2 - 1,
-                 din_open_w + 3.6, din_open_z1 - z_pcb + 2 + 3.6, 6.8);
-    }
+module usb_mouth(height) {
+    // 0.3 mm straight land and a 45 degree plug flare.
+    hull() for(d=[0,2+eps])
+        translate([-usb_half-d,usb_y+.3+d,pcb-d])
+            cube([2*(usb_half+d),eps,height+d+eps]);
+    translate([-usb_half,usb_y-eps,pcb])
+        cube([2*usb_half,.3+2*eps,height+eps]);
 }
 
-// USB: rectangular bay through the flat back wall
-module usb_cut() {
-    xz_rrect(usb_face_y - 0.3, out[1] + 1, pico_c[0], usb_zc, usb_open[0], usb_open[1], 2);
-    hull() {
-        xz_rrect(out[1] - 0.81, out[1] - 0.8, pico_c[0], usb_zc, usb_open[0], usb_open[1], 2);
-        xz_rrect(out[1], out[1] + 1, pico_c[0], usb_zc, usb_open[0] + 3.6, usb_open[1] + 3.6, 3.8);
-    }
-}
-
-// guide sleeve around the USB bay (sits in the PCB notch)
-sleeve_t = 1.2;
-module usb_sleeve(zlo, zhi) {
-    sw = usb_open[0] + 2 * sleeve_t;
+// Preview only. M3 x 8 socket head, origin at the bearing face.
+module screw() {
     difference() {
-    intersection() {
-        translate([pico_c[0] - sw / 2, usb_face_y - 0.3, zlo])
-            cube([sw, cav[1] - usb_face_y + 0.3 + eps, zhi - zlo]);
-        // stay inside the PCB notch
-        translate([notch_x[0] + 0.4, notch_y0 + 0.3, zlo - 1])
-            cube([notch_x[1] - notch_x[0] - 0.8, 20, zhi - zlo + 2]);
-    }
-    // hollow above the top wall: side walls carry the top wall as a short
-    // bridge when the lid prints upside down
-    translate([pico_c[0] - usb_open[0] / 2, usb_face_y - 1, usb_zc + usb_open[1] / 2 + sleeve_t])
-        cube([usb_open[0], cav[1], 40]);
+        rotate_extrude() polygon([[0,-8],[1.2,-8],[1.5,-7.7],[1.5,0],
+            [2.8,0],[2.9,.1],[2.9,2.8],[2.7,3],[0,3]]);
+        translate([0,0,1.5]) cylinder($fn=6,r=1.25/cos(30),h=1.5+eps);
     }
 }
 
-// ---------------------------------------------------------------------------
-// BASE
-module base() {
+module skin(profile,neck) {
+    n=len(contour(0,neck));
+    last=n*(len(profile)-1);
+    polyhedron(
+        points=[for(layer=profile,p=contour(layer[1],neck)) [p[0],p[1],layer[0]]],
+        faces=concat([[for(i=[0:n-1]) i]],
+            [for(k=[0:len(profile)-2],i=[0:n-1])
+                let(a=k*n+i,b=k*n+(i+1)%n) each [[a,a+n,b+n],[a,b+n,b]]],
+            [[for(i=[n-1:-1:0]) last+i]]),convexity=12);
+}
+
+module panel(w,h,r,z,t) {
+    translate([0,0,z]) linear_extrude(t)
+        offset(r=r,$fn=24) square([w-2*r,h-2*r],center=true);
+}
+// Avoid coincident vertices at 45 degrees on the boss and tray corner.
+module boss() {
+    rotate_extrude($fn=60) polygon(concat([[0,-pilot_depth-eps],[5,-pilot_depth-eps]],
+        arc(4.1,-.9,.9,0,90,10),[[0,0]]));
+}
+module rib() {
+    // Wall at local X=0. The sloped lead-in ends below the lid skirt.
+    reach=clearance-guide_gap;
+    hull() {
+        translate([-reach,-1.25,-pilot_depth-eps]) cube([reach+.3,2.5,pilot_depth+.8]);
+        translate([0,-1.25,1.30]) cube([.3,2.5,.02]);
+    }
+}
+module guides() {
+    for(x=[-22,22],sign=[-1,1])
+        translate([x,sign*34.49]) rotate([0,0,sign*90]) rib();
+    for(y=[-22,-10]) translate([right+clearance,y]) rib();
+    for(y=[-22,26]) translate([left-clearance,y]) rotate([0,0,180]) rib();
+}
+// Opposing grips flank the USB recess and front notch. Taper both
+// ends into the wall at 45 degrees so the lower ends print unsupported.
+module grips() {
+    for (side=[-1,1], end=[-1,1], i=[0:5])
+        translate([side*(16.5+2.8*i),end*(36.79-.2),0])
+            hull() {
+                cylinder(r=.9,h=7.6,center=true,$fn=24);
+                cylinder(r=.1,h=9.2,center=true,$fn=24);
+            }
+}
+module tray() {
     difference() {
         union() {
             difference() {
-                union() {
-                    chamfer_prism(z0, z_pcb, 0.8, seam_ch) out2d();
-                    // alignment lip
-                    translate([0, 0, z_pcb - eps]) linear_extrude(lip_h + eps)
-                        difference() { cav2d(lip_t); cav2d(); }
-                }
-                translate([0, 0, z_floor]) linear_extrude(20) cav2d();
+                skin(concat([for(a=[0:15:90]) [floor_z+1-cos(a),1.3+sin(a)]],
+                    [[rim-1.1,2.3],[rim-.55,2.3-seam],[rim,2.3-seam]]),2.3);
+                shell_blank(0,-pilot_depth,rim+eps);
             }
-            // PCB standoffs, merged into the corners
-            for (h = holes) intersection() {
-                translate([0, 0, z_floor - eps]) linear_extrude(-z_floor + eps) cav2d();
-                hull() {
-                    translate([h[0], h[1], z_floor - eps]) cylinder(r = boss_r, h = -z_floor + eps);
-                    translate([sign(h[0]) * cav[0] - (h[0] > 0 ? 1 : 0), sign(h[1]) * cav[1] - (h[1] > 0 ? 1 : 0), z_floor - eps])
-                        cube([1, 1, -z_floor + eps]);
-                }
-            }
-            // lower half of the USB guide sleeve
-            usb_sleeve(z_floor - eps, z_pcb);
+            mounts() boss();
+            guides();
+            grips();
         }
-        // ports (only above the parting plane except where they dip below)
-        port_cutters();
-        // screw holes: through-hole and counterbore from below
-        for (h = holes) {
-            translate([h[0], h[1], z0 - 1]) cylinder(d = screw_d, h = 20);
-            translate([h[0], h[1], z0 - 1]) cylinder(d = head_d, h = head_depth + 1);
-        }
-        // rubber feet
-        if (feet) for (sx = [-1, 1], sy = [-1, 1])
-            translate([sx * 29, sy * 25, z0 - 1]) cylinder(d = foot_d, h = 1 + 0.8);
-        // underside label (mirrored so it reads from below)
-        if (labels) translate([0, 0, z0 - 1]) linear_extrude(1 + 0.6) mirror([1, 0, 0]) {
-            translate([0, 6]) text("P2000T VIDEO \u2192 VGA", size = 4.2, font = "Liberation Sans:style=Bold",
-                                   halign = "center", valign = "center");
-            translate([0, -1]) text("github.com/ifilot/p2000t-video-to-vga-adapter", size = 2.4,
-                                    font = "Liberation Sans", halign = "center", valign = "center");
-            translate([0, -6]) text("CERN-OHL-S-2.0", size = 2.4, font = "Liberation Sans",
-                                    halign = "center", valign = "center");
-        }
+        mounts() translate([0,0,-pilot_depth]) cylinder(d=pilot_diameter,h=pilot_depth+eps);
+        side_ports(rim);
+        usb_mouth(5);
+        // Tool access under the front lip, outside the skirt.
+        translate([0,-34.85,rim]) rotate([90,0,0]) scale([1,0.42,1])
+            cylinder(r=6,h=3);
+        pads() translate([0,0,floor_z-eps])
+            cylinder(d=foot_diameter+.5,h=foot_recess+eps);
     }
 }
-
-// ---------------------------------------------------------------------------
-// LID
-// keycap geometry
-key_cap = 7.2;        // visible cap
-key_hole = 7.8;       // hole in the lid
-key_collar = 9.6;     // retaining collar under the lid skin
-key_collar_t = 1.2;
-key_proud = 1.8;      // cap height above the lid surface
-key_stem_d = 3.6;
-key_gap = 0.5;        // collar to ceiling gap when resting on the switch
-
-module front_bevel_cut(drop) {
-    s = front_bevel * sqrt(2);
-    translate([0, -out[1], z_top - drop]) rotate([45, 0, 0]) cube([200, s, s], center = true);
+module feet() {
+    pads() translate([0,0,floor_z+foot_recess-foot_height])
+        cylinder(d=foot_diameter,h=foot_height);
 }
 
-module lid_outer() {
+module lid_blank() {
+    skin(concat([[cap,1.95]],
+        [for(a=[0:15:90]) [face-.85+.85*sin(a),1.10+.85*cos(a)]]),1.95);
     difference() {
-        chamfer_prism(z_pcb, z_top, seam_ch, edge_ch) out2d();
-        front_bevel_cut(0);
-    }
-}
-
-module lid_inner() {
-    difference() {
-        translate([0, 0, z_pcb - 1]) linear_extrude(z_ceil - z_pcb + 1) cav2d();
-        front_bevel_cut(top_t * sqrt(2));
-    }
-}
-
-// rib grille field (P2000T rear top vents), with an island for LED/BOOT
-grille_y = [5.0, 32.0];
-grille_pitch = 3.0;
-grille_w = 1.4;
-grille_depth = 0.8;
-island = [[-15.5, 8.5], [2.0, 25.5]]; // [min, max] around LED + BOOT
-
-module grille2d() {
-    n = floor((grille_y[1] - grille_y[0]) / grille_pitch);
-    difference() {
-        for (i = [0 : n]) {
-            yc = grille_y[0] + i * grille_pitch;
-            hull() {
-                translate([-36, yc]) circle(d = grille_w);
-                translate([36, yc]) circle(d = grille_w);
-            }
+        shell_blank(-.2,pcb,cap+eps);
+        difference() {
+            shell_blank(-2.2,pcb-eps,cap+2*eps);
+            mounts() translate([0,0,pcb-2*eps]) cylinder(r=4.2,h=6);
         }
-        translate(island[0] - [1.6, 1.6])
-            offset(r = 2) offset(delta = -2) square(island[1] - island[0] + [3.2, 3.2]);
     }
 }
-
+module lid_bore() {
+    translate([0,0,pcb-eps]) cylinder(d=3.4,h=seat-pcb+2*eps);
+    translate([0,0,seat]) cylinder(d=6.4,h=face-seat+eps);
+    translate([0,0,face-.4]) cylinder(d1=6.4,d2=7.2+2*eps,h=.4+eps);
+}
+module button_bore(gap=button_clearance) {
+    // Keep the 45 degree stop at the same height for all three fits.
+    r=button_r+gap;
+    rotate_extrude() polygon([[0,cap-eps],[flange_r+gap,cap-eps],
+        [flange_r+gap,flange_z],[flange_r,flange_z],[r,cone_top-gap],
+        [r,face-.45],[r+.45+eps,face+eps],[0,face+eps]]);
+}
+module pipe_bore() {
+    translate([0,0,cap-eps]) cylinder(d=2.4,h=face-cap+2*eps);
+}
+// Gravity takes up the free play. The switch spring returns the plunger.
+// Model the flange against its stop for the maximum permitted height.
+module plunger(height) {
+    low=height+free_play;
+    // Keep at least one 0.20 mm layer for the switch contact on short plungers.
+    shoulder=max(flange_z-flange_thickness,low+.2);
+    // End the taper early on very short plungers, keeping its seating line.
+    stop=max(flange_z,shoulder+.1);
+    radius=flange_r-(stop-flange_z);
+    assert(radius>button_r+button_clearance, "Plunger too short for the lid seat");
+    rotate_extrude() polygon([[0,low],[1.2,low],[1.2,shoulder],
+        [radius,shoulder],[radius,stop],[button_r,cone_top],
+        [button_r,button_z],[0,button_z]]);
+}
+// Clear second volume for the XL. Share the bore wall exactly from the
+// build plate through the lid, then slope inward to the LED without a flange.
+module pipe_xl() {
+    at(pipe_xy,cap) cylinder(d=2.4,h=face-cap);
+    hull() {
+        at(pipe_xy,cap-.2) cylinder(d=2.4,h=.2);
+        at([-5.7,20.7],3.55) cylinder(d=2,h=.1);
+    }
+}
+module pipe() {
+    // Slight dogleg keeps the visible tip clear of the unmodified USB slot.
+    at(pipe_xy,6.12) cylinder(d=2,h=face-6.12+.05);
+    at(pipe_xy,6.1) cylinder(d=3.4,h=.68);
+    hull() {
+        at([-5.7,20.7],3.55) cylinder(d=2,h=.1);
+        at(pipe_xy,6.1) cylinder(d=2,h=.1);
+    }
+}
 module lid() {
     difference() {
-        union() {
-            difference() {
-                lid_outer();
-                lid_inner();
-                // skirt rebate for the base lip
-                translate([0, 0, z_pcb - 1]) linear_extrude(lip_h + lip_clr + 1) cav2d(lip_t + lip_clr);
-            }
-            intersection() {
-                lid_inner();
-                union() {
-                    // screw bosses, merged into the corners
-                    for (h = holes) hull() {
-                        translate([h[0], h[1], z_pcb]) cylinder(r = boss_r, h = 40);
-                        translate([sign(h[0]) * cav[0] - (h[0] > 0 ? 1 : 0), sign(h[1]) * cav[1] - (h[1] > 0 ? 1 : 0), z_pcb])
-                            cube([1, 1, 40]);
-                    }
-                    // LED light-pipe tube (fits 1.75 mm clear filament)
-                    translate([led_xy[0], led_xy[1], z_pcb + 4.2]) cylinder(d = 4.0, h = 40);
-                    // BOOTSEL pin guide
-                    translate([boot_xy[0], boot_xy[1], z_pcb + 4.0]) cylinder(d = 5.0, h = 40);
-                    // upper half of the USB guide sleeve; walls run up to the
-                    // ceiling so the lid prints upside down without supports
-                    usb_sleeve(z_pcb + 0.1, z_ceil + eps);
+        lid_blank();
+        side_ports(face);
+        translate([-usb_half,usb_y-5.5,0]) cube([2*usb_half,20,face+eps]);
+        usb_mouth(face-pcb);
+        translate([-11.4,22,pcb-eps]) cube([22.8,3.75,1.7]);
+        mounts() lid_bore();
+        at(boot_xy) button_bore();
+        at(reset_xy) button_bore();
+        at(pipe_xy) pipe_bore();
+        at(rp2350_xy) panel(heatsink_opening,heatsink_opening,1,cap-eps,face-cap+2*eps);
+    }
+}
+
+module fit_test() {
+    module corner() {
+        intersection() {
+            translate([-38.1,30.48]) children();
+            translate([-6.5,-6.5,floor_z-eps]) cube([13,13,face-floor_z+2*eps]);
+        }
+    }
+    translate([-15,0,-floor_z]) corner() tray();
+    translate([0,0,face]) rotate([180,0,0]) corner() lid();
+    translate([13,0,0]) difference() {
+        cylinder(d=7,h=pcb);
+        translate([0,0,-eps]) cylinder(d=3.2,h=pcb+2*eps);
+    }
+}
+
+// One, two and three edge notches identify the radial gap.
+// Flip the lid sample and plungers to match their production print orientations.
+module controls_test() {
+    translate([0,0,face]) rotate([180,0,0]) difference() {
+        panel(40,13,1,cap,face-cap);
+        for(i=[0:2]) {
+            x=-14+i*11;
+            translate([x,0]) button_bore([.15,.20,.30][i]);
+            for(j=[0:i]) translate([x+(j-i/2)*2.5,6.5,cap-eps])
+                cylinder(r=.85,h=face-cap+2*eps);
+        }
+        translate([16,0]) pipe_bore();
+    }
+    for(i=[0:1]) translate([-6+i*12,12,button_z]) rotate([180,0,0])
+        plunger(i==0 ? boot_height : reset_height);
+}
+
+// Keep the full-size mating surfaces and cut out the broad flat panels.
+// The frame openings are through cuts so the parts still print flat.
+module frame_cut(upper) {
+    translate([0,0,floor_z-eps]) linear_extrude(face-floor_z+2*eps)
+        difference() {
+            offset(delta=upper ? -2.8 : -1.6) polygon(contour(0,0));
+            mounts() circle(r=6);
+            if (upper) {
+                // Follow the same VGA and DIN-6 cuts as the production lid.
+                offset(delta=3) projection() side_ports(face);
+                // Retain a bridge over the USB end, LED and BOOTSEL.
+                hull() {
+                    at(boot_xy) circle(r=5.5);
+                    at(pipe_xy) circle(r=4);
+                    translate([-11,23]) square([22,5]);
                 }
+                at(reset_xy) circle(r=6);
             }
         }
-        port_cutters();
-
-        // screw holes
-        for (h = holes) {
-            if (use_inserts) {
-                translate([h[0], h[1], z_pcb - 1]) cylinder(d = insert_d, h = insert_depth + 1);
-                translate([h[0], h[1], z_pcb - 1]) cylinder(d1 = insert_d + 1.2, d2 = insert_d, h = 1.6);
-                translate([h[0], h[1], z_pcb]) cylinder(d = 2.8, h = insert_depth + 4);
-            } else {
-                translate([h[0], h[1], z_pcb - 1]) cylinder(d = 2.6, h = 11);
-            }
+}
+module test_frame(upper) {
+    translate([0,0,upper ? face : -floor_z]) rotate([upper ? 180 : 0,0,0])
+        difference() {
+            if (upper) lid(); else tray();
+            frame_cut(upper);
         }
+}
 
-        // LED window and BOOTSEL pin hole
-        translate([led_xy[0], led_xy[1], z_pcb]) cylinder(d = 1.9, h = 40);
-        translate([led_xy[0], led_xy[1], z_top - 0.4]) cylinder(d1 = 1.9, d2 = 2.9, h = 0.4 + eps);
-        translate([boot_xy[0], boot_xy[1], z_pcb]) cylinder(d = 2.4, h = 40);
-        translate([boot_xy[0], boot_xy[1], z_top - 0.6]) cylinder(d1 = 2.4, d2 = 3.6, h = 0.6 + eps);
-
-        // RESET key hole and collar pocket
-        translate([sw_xy[0], sw_xy[1], z_pcb])
-            linear_extrude(40) offset(r = 0.8) square(key_hole - 1.6, center = true);
-
-        // P2000T rib grille
-        if (grille) translate([0, 0, z_top - grille_depth]) linear_extrude(1) grille2d();
-
-        if (labels) {
-            // badge plate outline + text on the front of the lid
-            translate([0, 0, z_top - 0.6]) linear_extrude(1) {
-                translate([-12.5, -19]) difference() {
-                    offset(r = 2) square([48, 21], center = true);
-                    offset(r = 1.4) square([48, 21], center = true);
-                }
-                translate([-12.5, -16.2]) text("P2000T", size = 9, font = "Liberation Sans:style=Bold Italic",
-                                              halign = "center", valign = "center", spacing = 1.05);
-                translate([-12.5, -25.2]) text("VIDEO \u2192 VGA", size = 3.4, font = "Liberation Sans:style=Bold",
-                                              halign = "center", valign = "center", spacing = 1.2);
-                translate([sw_xy[0], sw_xy[1] + key_hole / 2 + 2.8])
-                    text("RESET", size = 2.6, font = "Liberation Sans:style=Bold", halign = "center", valign = "center");
-                translate([boot_xy[0] - 2.8, boot_xy[1]])
-                    text("BOOT", size = 2.0, font = "Liberation Sans:style=Bold", halign = "right", valign = "center");
-                translate([led_xy[0] - 2.6, led_xy[1]])
-                    text("ON", size = 2.0, font = "Liberation Sans:style=Bold", halign = "right", valign = "center");
-            }
-            // port labels on the walls
-            translate([-out[0] + 0.5, vga_y, (vga_open_z1 + z_top) / 2]) rotate([90, 0, -90])
-                linear_extrude(1) text("VGA", size = 4, font = "Liberation Sans:style=Bold",
-                                       halign = "center", valign = "center");
-            translate([out[0] - 0.5, -14, (z_pcb + z_top) / 2]) rotate([90, 0, 90])
-                linear_extrude(1) text("P2000T \u2192", size = 3.6, font = "Liberation Sans:style=Bold",
-                                       halign = "center", valign = "center");
-            translate([pico_c[0], out[1] - 0.5, usb_zc + usb_open[1] / 2 + 6]) rotate([90, 0, 180])
-                linear_extrude(1) text("USB", size = 3.6, font = "Liberation Sans:style=Bold",
-                                       halign = "center", valign = "center");
+// Simplified component envelopes for a flush Pico 2. J2/J3/J4 unpopulated.
+// Allow for the support faces touching the board in an intersection test.
+module hardware(tolerance=0) {
+    color("seagreen") translate([0,0,tolerance])
+        linear_extrude(pcb-2*tolerance) difference() {
+            polygon(contour(-clearance,-clearance));
+            mounts() circle(d=3.2);
+        }
+    translate([0,0,pcb]) {
+        // J5 and J1, from pcb/components/3dmodels/make_connector_models.py
+        color("silver") translate([-41.91,-8.752,0]) cube([16,30.81,12.55]);
+        color("silver") translate([-47.91,-1.497,2.325]) cube([6,16.3,7.9]);
+        color("#343334") translate([22.456,3.29,0]) cube([19,21.2,19.5]);
+        color("green") translate([-10.5,-25.5,0]) cube([21,51,1]);
+        color("silver") translate([-4,20.72,1]) cube([8,6.13,2.7]);
+        color("lime") translate([-5.7,20.7,1]) cylinder(d=1.8,h=.7);
+        color("#28262b") at(rp2350_xy,1) translate([-3.5,-3.5,0]) cube([7,7,1]);
+        color("silver") at(rp2350_xy,2) translate([-4.5,-4.5,0]) cube([9,9,5]);
+        color("ivory") at(boot_xy,1) translate([-1.6,-2.125,0])
+            cube([3.2,4.25,boot_height-pcb-1]);
+        color("#343334") at(reset_xy) {
+            translate([-3,-3,0]) cube([6,6,3.5]);
+            cylinder(d=3.5,h=reset_above_pcb);
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// RESET keycap (modelled in its installed position)
-key_z0 = z_pcb + sw_h;                         // stem tip rests on the switch
-key_collar_z = z_ceil - key_gap - key_collar_t;
-key_top = z_top + key_proud;
-
-module key() {
-    translate([sw_xy[0], sw_xy[1], 0]) {
-        // stem
-        translate([0, 0, key_z0]) cylinder(d = key_stem_d, h = key_collar_z - key_z0 + eps);
-        // collar
-        translate([0, 0, key_collar_z]) linear_extrude(key_collar_t)
-            offset(r = 0.6) square(key_collar - 1.2, center = true);
-        // cap with chamfered top
-        hull() {
-            translate([0, 0, key_collar_z + key_collar_t - eps]) linear_extrude(key_top - key_collar_z - key_collar_t - 0.6)
-                offset(r = 0.6) square(key_cap - 1.2, center = true);
-            translate([0, 0, key_top - eps]) linear_extrude(eps)
-                offset(r = 0.6) square(key_cap - 2.4, center = true);
-        }
+module fitcheck() {
+    module controls() {
+        // Move just off the tapered stops to exclude intentional face contact.
+        at(boot_xy,-eps) plunger(boot_height);
+        at(reset_xy,-eps) plunger(reset_height);
+        pipe();
     }
+    intersection() { tray(); lid(); }
+    intersection() {
+        hardware(eps);
+        union() { tray(); lid(); controls(); pipe_xl(); }
+    }
+    intersection() { lid(); controls(); }
+    intersection() { lid(); mounts() translate([0,0,seat+eps]) screw(); }
 }
 
-// ---------------------------------------------------------------------------
-// Mock PCB with the parts that matter for the enclosure
-module pcb_outline2d() {
-    difference() {
-        rrect([board_hw, board_hd], board_r);
-        translate([notch_x[0], notch_y0]) square([notch_x[1] - notch_x[0], 20]);
-    }
+assembly=part=="assembled" || part=="exploded";
+lift=part=="exploded" ? separation : 0;
+if (part=="fitcheck") fitcheck();
+if (assembly && show_board) translate([0,0,.25*lift]) hardware();
+if (part=="top" || assembly) translate([0,0,lift]) color("#e6d6b7") lid();
+if (part=="bottom" || assembly) color("#49372e") tray();
+if (part=="fit-test") fit_test();
+if (part=="controls-test") controls_test();
+if (part=="test-plate") {
+    translate([0,-16,0]) fit_test();
+    translate([0,2,0]) controls_test();
 }
-
-module pcb_mock() {
-    color("darkgreen") linear_extrude(pcb_t) difference() {
-        pcb_outline2d();
-        for (h = holes) translate(h) circle(d = 3.2);
-    }
-    // Raspberry Pi Pico (castellated, flush) + micro-USB
-    color("green") translate([pico_c[0] - 10.5, -25.5, z_pcb]) cube([21, 51, 1]);
-    color("silver") translate([pico_c[0] - 3.75, usb_face_y - 5.3, z_pcb + 1]) cube([7.5, 5.3, 2.7]);
-    color("white") translate([boot_xy[0] - 1.75, boot_xy[1] - 2, z_pcb + 1]) cube([3.5, 4, 1.8]);
-    color("black") translate([-3.5, -3.5, z_pcb + 1]) cube([7, 7, 0.9]);
-    // VGA (DE-15) right angle
-    color("silver") {
-        translate([vga_face_x, vga_y - vga_flange_w / 2, z_pcb + vga_flange_z0]) cube([1, vga_flange_w, vga_flange_h]);
-        translate([vga_face_x - 6, vga_y - 8.5, z_pcb + vga_flange_z0 + 2.1]) cube([6, 17, 8.4]);
-        for (s = [-1, 1]) translate([vga_face_x - 6, vga_y + s * 12.495, z_pcb + vga_flange_z0 + 6.3])
-            rotate([0, 90, 0]) cylinder(d = 5.4, h = 6, $fn = 6);
-    }
-    color("dimgray") translate([vga_face_x + 1, vga_y - 13, z_pcb]) cube([15, 26, 11]);
-    // DIN-6 socket
-    color("dimgray") difference() {
-        translate([din_face_x - 20, din_y[0], z_pcb]) cube([20, din_w, din_h]);
-        translate([din_face_x - 12, (din_y[0] + din_y[1]) / 2, z_pcb + din_h / 2]) rotate([0, 90, 0])
-            cylinder(d = 15.4, h = 13);
-    }
-    // SW1
-    color("black") translate([sw_xy[0] - 3, sw_xy[1] - 3, z_pcb]) cube([6, 6, 3.5]);
-    color("darkred") translate([sw_xy[0], sw_xy[1], z_pcb]) cylinder(d = 3.5, h = sw_h);
-    // test headers
-    if (show_headers) color("black") {
-        translate([-30.86 - 1.27, -22.86 - 1.27, z_pcb]) cube([6 * 2.54, 2.54, 2.5]);
-        translate([16.383 - 1.27, 8.89 - 1.27, z_pcb]) cube([2.54, 5 * 2.54, 2.5]);
-        translate([16.383 - 1.27, -26.67 - 1.27, z_pcb]) cube([2.54, 5 * 2.54, 2.5]);
-    }
-    if (show_headers) color("gold") {
-        for (i = [0 : 5]) translate([-30.86 + i * 2.54 - 0.32, -22.86 - 0.32, z_pcb]) cube([0.64, 0.64, 8.5]);
-        for (i = [0 : 4]) translate([16.383 - 0.32, 19.05 - i * 2.54 - 0.32, z_pcb]) cube([0.64, 0.64, 8.5]);
-        for (i = [0 : 4]) translate([16.383 - 0.32, -26.67 + i * 2.54 - 0.32, z_pcb]) cube([0.64, 0.64, 8.5]);
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Print orientations
-module base_print() { translate([0, 0, -z0]) base(); }
-// turned over with a rotation: mirror() would print a mirror-image part
-module lid_print() { translate([0, 0, z_top]) rotate([180, 0, 0]) lid(); }
-module key_print() { translate([0, 0, key_top]) rotate([180, 0, 0]) translate([-sw_xy[0], -sw_xy[1], 0]) key(); }
-
-lid_col = [0.20, 0.21, 0.23];
-base_col = [0.80, 0.78, 0.72];
-key_col = [0.88, 0.87, 0.83];
-
-if (part == "base") base_print();
-else if (part == "lid") lid_print();
-else if (part == "key") key_print();
-else if (part == "assembly") {
-    color(base_col) base();
-    color(lid_col) lid();
-    color(key_col) key();
-    if (show_pcb) pcb_mock();
-}
-else if (part == "exploded") {
-    color(base_col) translate([0, 0, -18]) base();
-    color(lid_col) translate([0, 0, 30]) lid();
-    color(key_col) translate([0, 0, 42]) key();
-    if (show_pcb) pcb_mock();
-}
-else if (part == "fitcheck") {
-    // should render empty: any solid shown is a collision
-    intersection() { union() { base(); lid(); } pcb_mock(); }
-    intersection() { lid(); key(); }
-    intersection() { base(); lid(); }
-}
+if (part=="tray-frame") test_frame(false);
+if (part=="lid-frame") test_frame(true);
+if (part=="pipe-xl") pipe_xl();
+// Same print transform as the strip, with its bore at X=16, Y=2.
+if (part=="pipe-test-xl") translate([16,2,face]) rotate([180,0,0])
+    translate([-pipe_xy[0],-pipe_xy[1],0]) pipe_xl();
+if (part=="screw") screw();
+if (part=="feet" || assembly) translate([0,0,-lift/3]) color("#25211e") feet();
+if (part=="pipe" || assembly) translate([0,0,.53*lift]) color("#96c94c") pipe();
+if (part=="boot" || assembly) at(boot_xy,.53*lift) color("#514036") plunger(boot_height);
+if (part=="reset-4.3") at(reset_xy) plunger(pcb+4.3);
+if (part=="reset" || assembly) at(reset_xy,.53*lift) color("#bb5724") plunger(reset_height);
+// Fixed lengths, longest on the left. Print the orange faces on the bed.
+if (part=="reset-fit") for(i=[0:2])
+    translate([(i-1)*14,0,button_z]) rotate([180,0,0])
+        plunger(button_z-(2.8-i*.1)-free_play);
+if (assembly && (lift>0 || $preview)) mounts() translate([0,0,seat+1.6*lift]) color("silver") screw();

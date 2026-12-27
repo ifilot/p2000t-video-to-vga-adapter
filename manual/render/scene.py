@@ -8,11 +8,8 @@ Run by render.py, never directly:
 
 Frame
 -----
-The enclosure frame of enclosure/p2000t-vga-enclosure-original.scad, in mm:
-origin at the middle of the PCB, +X towards the DIN socket, -X towards the
-VGA connector, +Y towards the back (the micro-USB notch), Z 0 the underside
-of the tray and Z up. The PCB underside is at Z 3.6, the top of the plate at
-Z 9.4. Blender uses this frame directly (1 unit = 1 mm).
+The v2.1 enclosure uses mm from the PCB underside below the Pico centre.
++X points towards DIN, +Y towards USB. Blender uses 1 unit per mm.
 """
 import json
 import math
@@ -30,8 +27,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import props  # noqa: E402
 
 # KiCad GLB (metres, Blender's importer already made it Z up) -> enclosure frame
-PCB_UNDERSIDE = 3.6
-GLB_TO_CASE = (Matrix.Translation((-CFG["pcb_centre"][0], CFG["pcb_centre"][1], PCB_UNDERSIDE))
+PCB_UNDERSIDE = 0.0
+GLB_TO_CASE = (Matrix.Translation((-CFG["pico_centre"][0], CFG["pico_centre"][1], PCB_UNDERSIDE))
                @ Matrix.Scale(1000.0, 4))
 REFERENCE = re.compile(r"^[A-Z]+[0-9]+$")   # KiCad reference designators: U3, SW1, ...
 ADAPTER = ("tray", "pcb", "heatsink", "plate", "screws")
@@ -203,8 +200,11 @@ def build_scene():
     NOLINES = new_collection("NoLines")   # objects drawn without outlines
     for name in ADAPTER + PROPS:
         group(name)
-    import_stl(CFG["tray"], "tray", 1.0)
-    import_stl(CFG["plate"], "plate", 1.0)
+    parts = CFG["parts"]
+    import_stl(parts["bottom"], "tray", 0.58)
+    import_stl(parts["feet"], "tray", 0.38)
+    for name, grey in (("top", 1.0), ("boot", 0.40), ("reset-4.3", 0.62), ("pipe-xl", 0.75)):
+        import_stl(parts[name], "plate", grey)
     refs = build_pcb()
 
     font = bpy.data.fonts.load(CFG["font"])

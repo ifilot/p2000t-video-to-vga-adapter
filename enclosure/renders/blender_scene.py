@@ -6,9 +6,10 @@ Blender (Cycles) scene for the product renders of the adapter in its enclosure.
     blender -b -P blender_scene.py -- WORKDIR [SAMPLES] [RES_PERCENT] [VIEWS]
 
 WORKDIR must contain:
-  board.glb               the PCB with its 3D models, exported from KiCad
-  bottom.stl, top.stl     the enclosure parts (enclosure/*.stl)
-  heatsink.stl, screw.stl render props, made by make_render_props.py
+  board.glb               the KiCad export with the Pico 2 STEP model
+  heatsink.stl, screw.stl, feet.stl from make_render_props.py
+
+The print meshes are loaded directly from enclosure/.
 
 VIEWS is a comma-separated list out of front, back, top, vga, vgaback, vgatop,
 din, dinback, pcb and exploded (default: front,back,exploded). Each view is written to
@@ -24,7 +25,9 @@ SAMPLES = int(argv[1]) if len(argv) > 1 else 256
 RES = int(argv[2]) if len(argv) > 2 else 50
 VIEWS = argv[3].split(",") if len(argv) > 3 else ["front", "back", "exploded"]
 MM = 0.001
-PT = 3.6 * MM              # PCB underside height inside the tray
+CASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.makedirs(os.path.join(D, "out"), exist_ok=True)
+PT = 7.7 * MM  # PCB underside above the ground, including the feet
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
@@ -41,7 +44,7 @@ def pmat(name, col, rough, metal=0.0, spec=0.5, coat=0.0):
     return m
 
 def stipple(m, scale=1400.0, strength=0.55):
-    """Fine orange-peel texture of the beige print, as in the photo."""
+    """Fine orange-peel texture of the printed plastic."""
     nt = m.node_tree; b = nt.nodes["Principled BSDF"]
     tc = nt.nodes.new("ShaderNodeTexCoord")
     nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = scale
@@ -53,9 +56,11 @@ def stipple(m, scale=1400.0, strength=0.55):
     nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
     return m
 
-BEIGE = (0.44, 0.335, 0.195)           # photo: sRGB 180/163/138
-M_TRAY = stipple(pmat("tray", BEIGE, 0.72, spec=0.4))
-M_PLATE = stipple(pmat("plate", BEIGE, 0.72, spec=0.4))
+M_TRAY = stipple(pmat("tray", (0.095, 0.048, 0.032), 0.62), strength=0.28)
+M_PLATE = stipple(pmat("lid", (0.82, 0.70, 0.48), 0.62), strength=0.27)
+M_RESET = pmat("reset", (0.95, 0.15, 0.012), 0.52)
+M_PIPE = pmat("light pipe", (0.075, 0.65, 0.012), 0.33, spec=0.1)
+M_FEET = pmat("rubber", (0.022, 0.018, 0.017), 0.85)
 M_ALU = pmat("aluminium", (0.91, 0.91, 0.92), 0.3, metal=1.0)
 M_SS = pmat("stainless", (0.80, 0.80, 0.80), 0.18, metal=1.0)
 M_FLOOR = pmat("floor", (0.42, 0.42, 0.43), 0.5)
@@ -69,14 +74,14 @@ M_BLACK = pmat("blackplastic", (0.018, 0.018, 0.02), 0.45, spec=0.45)
 bpy.ops.import_scene.gltf(filepath=os.path.join(D, "board.glb"))
 roots = [o for o in bpy.context.selected_objects if o.parent is None]
 pcb = bpy.data.objects.new("PCB", None); sc.collection.objects.link(pcb)
-pcb.location = (-153.797 * MM, 82.55 * MM, PT)
+pcb.location = (-153.67 * MM, 82.55 * MM, PT)
 for r in roots:
     r.parent = pcb
 
 def refdes_of(o):
     import re
     while o is not None:
-        m = re.match(r"(J1|J5)(?![0-9])", o.name)
+        m = re.match(r"(J[1-5])(?![0-9])", o.name)
         if m:
             return m.group(1)
         o = o.parent
@@ -102,6 +107,9 @@ for o in bpy.data.objects:
     if o.type != "MESH" or not o.data.materials:
         continue
     rd = refdes_of(o)
+    if rd in ("J2", "J3", "J4"):  # unpopulated test headers
+        o.hide_render = True
+        continue
     for i, m in enumerate(o.data.materials):
         if m is None:
             continue
@@ -123,45 +131,39 @@ for o in bpy.data.objects:
         p.use_smooth = True
 
 # ---------------------------------------------------------------- enclosure
-def stl(name, mat):
-    bpy.ops.wm.stl_import(filepath=os.path.join(D, name + ".stl"), global_scale=MM)
+def prop(name, mat, folder=D):
+    bpy.ops.wm.stl_import(filepath=os.path.join(folder, name + ".stl"), global_scale=MM)
     o = bpy.context.selected_objects[0]
-    o.name = name
     o.data.materials.append(mat)
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35))
-    bv = o.modifiers.new("bevel", "BEVEL")
-    bv.width = 0.15 * MM; bv.segments = 2; bv.limit_method = "ANGLE"
-    bv.harden_normals = False
     return o
 
-tray = stl("bottom", M_TRAY)
-plate = stl("top", M_PLATE)
-
-# props: heatsink on the RP2040, DIN 912 M3x8 screws on the plate
-def prop(name, mat):
-    bpy.ops.wm.stl_import(filepath=os.path.join(D, name + ".stl"), global_scale=MM)
-    o = bpy.context.selected_objects[0]; o.data.materials.append(mat)
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(35))
-    return o
+# The KiCad SW1 model is 4.3 mm high. The clear XL pipe stays with the lid.
+tray = prop("bottom", M_TRAY, CASE)
+plate = prop("top", M_PLATE, CASE)
+pipe = prop("pipe-xl", M_PIPE, CASE)
+buttons = [prop("boot", M_TRAY, CASE), prop("reset-4.3", M_RESET, CASE)]
+feet = prop("feet", M_FEET)
+for o in [tray, plate, pipe, feet] + buttons:
+    o.location.z = PT
 
 bpy.context.view_layer.update()
-hx, hy = -0.125 * MM, -0.5 * MM           # RP2040 window centre
+hx, hy = 0, -0.5 * MM
 hit, loc, *_ = sc.ray_cast(bpy.context.evaluated_depsgraph_get(), Vector((hx, hy, 0.05)), Vector((0, 0, -1)))
-chip_top = loc.z if hit else 7.1 * MM
-print("RP2040 top z (mm):", round(chip_top / MM, 3))
+chip_top = loc.z if hit else PT + 3.5 * MM
+print("Processor top z (mm):", round(chip_top / MM, 3))
 heatsink = prop("heatsink", M_ALU)
 HS_Z = chip_top + 0.25 * MM - PT          # thermal tape, height relative to the PCB empty
 heatsink.location = (hx, hy, PT + HS_Z)
-TRAY_H = 9.4 * MM
+SEAT = PT + 4.0 * MM
 screws = []
 for sx in (-1, 1):
     for sy in (-1, 1):
         o = prop("screw", M_SS) if not screws else screws[0].copy()
         if screws:
             sc.collection.objects.link(o)
-        o.location = (sx * 37.975 * MM, sy * 30.48 * MM, TRAY_H)
+        o.location = ((0.127 + sx * 37.973) * MM, sy * 30.48 * MM, SEAT)
         o.rotation_euler.z = math.radians(17 * (sx + 2 * sy))
         screws.append(o)
 
@@ -204,14 +206,16 @@ def aim(az, el, dist, target=(0, 0, 0.008), fstop=16):
 r = sc.render
 r.engine = "CYCLES"
 prefs = bpy.context.preferences.addons["cycles"].preferences
-prefs.compute_device_type = "OPTIX"
-prefs.get_devices()
-for d in prefs.devices:
-    d.use = d.type == "OPTIX"
-sc.cycles.device = "GPU"
 sc.cycles.samples = SAMPLES
 sc.cycles.use_denoising = True
-sc.cycles.denoiser = "OPTIX"
+if "OPTIX" in {item[0] for item in prefs.get_device_types(bpy.context)}:
+    prefs.compute_device_type = "OPTIX"
+    prefs.refresh_devices()
+    if any(d.type == "OPTIX" for d in prefs.devices):
+        for d in prefs.devices:
+            d.use = d.type == "OPTIX"
+        sc.cycles.device = "GPU"
+        sc.cycles.denoiser = "OPTIX"
 sc.cycles.max_bounces = 12
 r.resolution_percentage = RES
 r.film_transparent = False
@@ -222,8 +226,8 @@ r.image_settings.file_format = "PNG"
 
 # ---------------------------------------------------------------- exploded-view assembly lines
 M_GUIDE = pmat("guide", (0.02, 0.02, 0.025), 0.5)
-E_PCB, E_HS, E_PLATE, E_SCR = 0.028, 0.013, 0.074, 0.022   # lifts (m)
-BOSS_TOP = 3.6 * MM
+E_PCB, E_HS, E_PLATE, E_SCR = 0.031, 0.012, 0.082, 0.024   # lifts (m)
+BOSS_TOP = PT
 guides = []
 def dashed(x, y, z0, z1, dash=1.8 * MM, gap=1.2 * MM, d=0.32 * MM):
     z = z0
@@ -234,7 +238,7 @@ def dashed(x, y, z0, z1, dash=1.8 * MM, gap=1.2 * MM, d=0.32 * MM):
         z = ze + gap
 
 for o in screws:
-    tip = TRAY_H + E_PLATE + E_SCR - 8.0 * MM
+    tip = SEAT + E_PLATE + E_SCR - 8.0 * MM
     dashed(o.location.x, o.location.y, BOSS_TOP + 0.3 * MM, tip - 1.5 * MM)
 dashed(hx, hy, chip_top + E_PCB + 0.6 * MM, chip_top + E_PCB + E_HS - 0.6 * MM)
 
@@ -282,13 +286,13 @@ def dump_anchors(path):
     print("ANCHORS", out)
 
 VIEWS_DEF = {
-    "front": dict(az=-35, el=32, dist=0.36),
-    "back": dict(az=145, el=28, dist=0.36),
-    "vga": dict(az=-70, el=18, dist=0.26, target=(-0.03, 0, 0.012), fstop=6),
-    "din": dict(az=60, el=20, dist=0.26, target=(0.03, 0.005, 0.014), fstop=6),
-    "exploded": dict(az=-30, el=25, dist=0.54, target=(0.002, 0, 0.049), fstop=22),
+    "front": dict(az=-35, el=32, dist=0.37, target=(0, 0, 0.012), fstop=28),
+    "back": dict(az=145, el=28, dist=0.37, target=(0, 0, 0.012), fstop=28),
+    "vga": dict(az=-70, el=18, dist=0.275, target=(-0.045, 0.00665, 0.0156), fstop=18),
+    "din": dict(az=60, el=20, dist=0.28, target=(0.04146, 0.01389, 0.019), fstop=18),
+    "exploded": dict(az=-30, el=25, dist=0.56, target=(0.002, 0, 0.056), fstop=22),
     "pcb": dict(az=-32, el=36, dist=0.30, target=(0.002, 0.002, 0.006), fstop=16),
-    "dinback": dict(az=-90, el=14, dist=0.15, target=(0.0285, 0.0139, 0.0130), fstop=8),
+    "dinback": dict(az=-90, el=14, dist=0.15, target=(0.024, 0.0139, 0.018), fstop=16),
     "vgaback": dict(az=90, el=42, dist=0.15, target=(-0.036, 0.0066, 0.0100), fstop=18),
     "vgatop": dict(az=90, el=74, dist=0.15, target=(-0.036, 0.0066, 0.0060), fstop=18),
     "top": None,
@@ -296,12 +300,14 @@ VIEWS_DEF = {
 for v in VIEWS:
     expl = v == "exploded"
     only_pcb = v in ("pcb", "dinback", "vgaback", "vgatop")
-    plate.location.z = E_PLATE if expl else 0
+    plate.location.z = pipe.location.z = PT + (E_PLATE if expl else 0)
+    for o in buttons:
+        o.location.z = plate.location.z
     pcb.location.z = PT + (E_PCB if expl else 0)
     heatsink.location.z = pcb.location.z + HS_Z + (E_HS if expl else 0)
     for o in screws:
-        o.location.z = TRAY_H + plate.location.z + (E_SCR if expl else 0)
-    for o in [tray, plate] + screws:
+        o.location.z = SEAT + (E_PLATE + E_SCR if expl else 0)
+    for o in [tray, plate, pipe, feet] + buttons + screws:
         o.hide_render = only_pcb
     for o in guides:
         o.hide_render = not expl

@@ -26,7 +26,7 @@ SUB = (88, 94, 102, 255)
 # connector: (title, subtitle, run along the mating direction in px,
 #             optional elbow (dx, dy) after the run, label side)
 LABELS = {
-    "din": ("To the P2000T", "RGB video, DIN-6", 330, None, "right"),
+    "din": ("To the P2000T", "RGB video, DIN-6", 275, None, "right"),
     "vga": ("To a monitor", "VGA", 250, None, "below"),
     "usb": ("To 5 V power", "micro-USB", 120, (-300, 0), "left"),
 }

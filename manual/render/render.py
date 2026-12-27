@@ -9,9 +9,9 @@ Builds its inputs in build/render-work/ next to the manual sources:
     board.glb       the populated PCB, exported with kicad-cli from
                     pcb/p2000t-video-to-vga-adapter.kicad_pcb, with the DIN-6
                     and VGA models of pcb/components/3dmodels/
-    tray.stl,       the tray and the top plate of the v2 enclosure, exported with
-    plate.stl       OpenSCAD from enclosure/p2000t-vga-enclosure-original.scad
-                    in assembly position
+    feet.stl        rubber feet exported from the v2.1 OpenSCAD design
+
+The other case parts are the v2.1 STLs, already in assembly position.
 
 Set BLENDER, KICAD_CLI and OPENSCAD to override the programs. By default
 render.py uses the newest Windows installations of Blender and KiCad, else
@@ -38,35 +38,29 @@ WORK = MANUAL / "build" / "render-work"
 OUTPUT = MANUAL / "img" / "renders"
 BOARD = REPO / "pcb" / "p2000t-video-to-vga-adapter.kicad_pcb"
 MODELS = REPO / "pcb" / "components" / "3dmodels"
-ENCLOSURE = REPO / "enclosure" / "p2000t-vga-enclosure-original.scad"
-PCB_CENTRE = (153.797, 82.55)        # KiCad point at the middle of the board
-DNP = ["J2", "J3", "J4"]             # test headers: not fitted, left out of every drawing
+ENCLOSURE = REPO / "enclosure"
+PICO_CENTRE = (153.67, 82.55)
+DNP = ["J2", "J3", "J4"]             # test headers left unpopulated
 
-# --------------------------------------------------------------------------
-# Positions in the enclosure frame (mm): origin at the middle of the PCB, +X
-# to the DIN socket, +Y to the back (USB), Z 0 the underside of the tray.
-# Taken from the enclosure sources and the PCB.
-# --------------------------------------------------------------------------
-PCB_TOP = 5.2
-PLATE_TOP = 9.4
-DIN = (41.3, 13.9, PCB_TOP + 10.0)          # mouth of the DIN-6 socket
-VGA = (-42.0, 6.65, PCB_TOP + 6.3)          # mouth of the VGA connector
-USB = (-0.125, 27.0, PCB_TOP + 2.35)        # micro-USB of the Pico
-LED = (-5.825, 20.7, PLATE_TOP)             # LED window
-BOOTSEL = (-3.625, 13.5, PLATE_TOP)         # BOOTSEL window
-RESET = (25.375, -26.67, PLATE_TOP)         # RESET window
-HEATSINK = (-0.125, -0.5, 7.35)             # heatsink base, on the RP2040
+# v2.1 uses mm from the PCB underside at A1, +X towards DIN, +Y towards USB.
+DIN = (41.456, 13.89, 11.35)
+VGA = (-47.91, 6.653, 7.875)
+USB = (0, 27.0, 3.95)
+LED = (-6.55, 20.30, 9.1)                  # light pipe at the lid
+BOOTSEL = (-3.5, 13.5, 9.95)
+RESET = (25.4, -26.67, 9.95)
+HEATSINK = (0, -0.5, 3.75)
 OUT = 32.0                                  # arrow length of a plug, mm
-SCREW_XY = [(-37.975, -30.48), (37.975, -30.48), (-37.975, 30.48), (37.975, 30.48)]
+SCREW_XY = [(x, y) for x in (-37.846, 38.1) for y in (-30.48, 30.48)]
 
 TOP = (0.0, 0.0, 1.0)
 BACK = (0.0, 1.0, 0.0)
-FRONT_LEFT = (-0.55, -1.0, 0.95)            # the usual 3D view: VGA, front, top
+FRONT_LEFT = (-0.55, -1.0, 1.03)            # the usual 3D view: VGA, front, top
 FRONT_RIGHT = (0.6, -1.0, 0.95)             # DIN, front, top
 CLOSED = ["tray", "pcb", "heatsink", "plate", "screws"]
 CASE = {"vga": {"at": VGA, "group": "pcb"}, "din": {"at": DIN, "group": "pcb"},
         "usb": {"at": USB, "group": "pcb"}, "led": {"at": LED}, "bootsel": {"at": BOOTSEL},
-        "reset": {"at": RESET}, "heatsink": {"at": (HEATSINK[0], HEATSINK[1], 12.35),
+        "reset": {"at": RESET}, "heatsink": {"at": (HEATSINK[0], HEATSINK[1], HEATSINK[2] + 5),
                                              "group": "heatsink"}}
 
 PCB_PARTS = ["A1", "J1", "J2", "J3", "J4", "J5", "SW1", "U1", "U2", "U3", "U4", "D1", "D2",
@@ -80,12 +74,12 @@ VIEWS = [
         "print_mm": 150,
         "outline_mm": 0.35, "detail_mm": 0.16,
     },
-    {   # the closed adapter with its connectors and windows
+    {   # the closed adapter with its connectors and controls
         "name": "adapter-3d",
         "groups": CLOSED,
         "direction": FRONT_LEFT, "up": TOP,
         "print_mm": 80,
-        "anchors": {k: CASE[k] for k in ("vga", "din", "led", "bootsel", "reset", "heatsink")},
+        "anchors": {k: CASE[k] for k in ("vga", "din", "led", "bootsel", "reset", "heatsink", "usb")},
     },
     # connecting: each connector with a point OUT mm out along its mating
     # direction, for the arrow of the plug
@@ -110,8 +104,8 @@ VIEWS = [
         "groups": CLOSED,
         "direction": (0.55, 1.0, 0.8), "up": TOP,
         "print_mm": 50, "fit_anchors": True,
-        "anchors": {"usb": {"at": (USB[0], USB[1] + 4.0, USB[2]), "group": "pcb"},
-                    "usb_out": {"at": (USB[0], USB[1] + 4.0 + OUT, USB[2]), "group": "pcb"}},
+        "anchors": {"usb": CASE["usb"],
+                    "usb_out": {"at": (USB[0], USB[1] + OUT, USB[2]), "group": "pcb"}},
     },
     {   # the populated board from above
         "name": "pcb-boven",
@@ -119,8 +113,8 @@ VIEWS = [
         "direction": TOP, "up": BACK,
         "print_mm": 88,
         "anchors": {**{ref: {"ref": ref} for ref in PCB_PARTS},
-                    "led": {"at": (LED[0], LED[1], 7.0), "group": "pcb"},
-                    "bootsel": {"at": (BOOTSEL[0], BOOTSEL[1], 8.0), "group": "pcb"}},
+                    "led": {"at": (-5.7, 20.7, 3.3), "group": "pcb"},
+                    "bootsel": {"at": (BOOTSEL[0], BOOTSEL[1], 5.1), "group": "pcb"}},
     },
 ]
 
@@ -222,32 +216,33 @@ def set_model(text, reference, model):
     return text[:start] + body + text[end:]
 
 
-def export_board():
+def export_board(work=WORK, pico_model=None, include_pads=False):
     """The populated PCB as GLB, with the connector models of the repository."""
     kicad = kicad_program()
     text = BOARD.read_text(encoding="utf-8")
     for ref, model in (("J1", "SDF-60J.step"), ("J5", "ICD15S13E4GV00LF.step")):
         text = set_model(text, ref, native(kicad, MODELS / model).replace("\\", "/"))
-    pcb = WORK / "board.kicad_pcb"
+    if pico_model is not None:
+        text = set_model(text, "A1", native(kicad, pico_model).replace("\\", "/"))
+    pcb = work / "board.kicad_pcb"
     pcb.write_text(text, encoding="utf-8")
-    glb = WORK / "board.glb"
+    glb = work / "board.glb"
+    # Keep the monochrome Freestyle drawings free of extra pad outlines.
+    pads = ["--include-pads"] if include_pads else []
     subprocess.run([kicad, "pcb", "export", "glb", "--subst-models", "--include-silkscreen",
-                    "-f", "-o", native(kicad, glb), native(kicad, pcb)], check=True)
+                    *pads, "-f", "-o", native(kicad, glb), native(kicad, pcb)], check=True)
     return glb
 
 
 def export_enclosure():
-    """Tray and plate of the v2 enclosure, in assembly position."""
-    openscad = os.environ.get("OPENSCAD", "openscad")
-    paths = {}
-    for part, module in (("tray", "bottom"), ("plate", "top")):
-        scad = WORK / f"{part}.scad"
-        scad.write_text(f"use <{ENCLOSURE}>\n$fn = 96;\n{module}();\n", encoding="utf-8")
-        stl = WORK / f"{part}.stl"
-        subprocess.run([openscad, "--export-format", "binstl", "-o", str(stl), str(scad)],
-                       check=True, stderr=subprocess.DEVNULL)
-        paths[part] = stl
-    return paths
+    """Use the longer reset plunger for KiCad's 4.3 mm SW1 model."""
+    feet = WORK / "feet.stl"
+    subprocess.run([os.environ.get("OPENSCAD", "openscad"), "--export-format", "binstl",
+                    "-D", 'part="feet"', "-o", str(feet), str(ENCLOSURE / "p2000t-vga-enclosure.scad")],
+                   check=True)
+    parts = {name: ENCLOSURE / f"{name}.stl"
+             for name in ("bottom", "top", "boot", "reset-4.3", "pipe-xl")}
+    return {**parts, "feet": feet}
 
 
 def font_copy():
@@ -261,12 +256,11 @@ def font_copy():
 def config(blender, args, glb, stls):
     return {
         "glb": native(blender, glb),
-        "tray": native(blender, stls["tray"]),
-        "plate": native(blender, stls["plate"]),
-        "pcb_centre": PCB_CENTRE,
+        "parts": {name: native(blender, path) for name, path in stls.items()},
+        "pico_centre": PICO_CENTRE,
         "heatsink_at": HEATSINK,
         "screw_xy": SCREW_XY,
-        "screw_z": PLATE_TOP,
+        "screw_z": 4.0,
         "dnp": DNP,
         "dark": 0.50,
         "silk": 0.55,

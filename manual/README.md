@@ -46,8 +46,12 @@ python3 render/render.py --debug    # also print where every PCB part is
   and J5 the DIN-6 and VGA models of `../pcb/components/3dmodels/`; the board
   file itself has no model for J1 and a missing path for J5. The Pico is
   the generic Raspberry Pi Pico model of the KiCad library.
-- `tray.stl` and `plate.stl`: the v2 enclosure, exported with OpenSCAD from
-  `../enclosure/p2000t-vga-enclosure-original.scad` in assembly position.
+- `feet.stl` contains the rubber feet exported with OpenSCAD from
+  [the v2.1 source](../enclosure/p2000t-vga-enclosure.scad).
+
+The tray, lid, BOOTSEL and reset buttons and integrated light pipe are
+loaded directly from [the v2.1 printing files](../enclosure/).
+The reset plunger matches the 4.3 mm switch in the KiCad model.
 
 It then runs `render/scene.py` in Blender. The props of `render/props.py` (a
 stylised P2000T, a laptop, a monitor, a USB charger, the heatsink and the
@@ -68,7 +72,7 @@ Each view writes two files:
 
 In the chapters, `\begin{tekening}{width}{renders/<view>}` loads the anchors file. The callout text is set in LaTeX, so a re-render does not move a label away from its part.
 
-Positions in the enclosure frame (connector mouths, plate windows, screw
+Positions in the enclosure frame (connector mouths, buttons, light pipe, screw
 holes) are constants at the top of `render/render.py`, taken from the
 enclosure source. If the enclosure or the board changes, check them with
 `--debug` and re-render.

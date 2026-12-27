@@ -43,9 +43,12 @@ The adapter has three connections:
 | VGA connector | Your monitor |
 | Micro-USB (on the Pico) | A 5 V USB power supply, or a PC for the viewer |
 
-The PCB design files are in [`pcb/`](pcb) and the 3D-printed enclosure is in
-[`enclosure/`](enclosure). For a flush-mounted Pico W (RP2040), use the
-[v2w tray and top plate](enclosure/v2w.md).
+The PCB design files are in [`pcb/`](pcb). For a flush-mounted Pico 2,
+the [enclosure](enclosure/README.md) includes a ribbed tray,
+recessed M3 × 8 screws, BOOTSEL and reset buttons, and an LED light pipe.
+Download the [STLs and print guide](enclosure/README.md#printing) or
+the [Prusa XL project](enclosure/enclosure-XL.3mf).
+For a flush-mounted Pico W (RP2040), use the [v2w tray and top plate](enclosure/v2w.md).
 
 ## Getting started
 

@@ -15,7 +15,7 @@ monitor    x -240..240, a flat panel on a foot; the screen faces -Y. The VGA
 charger    a USB wall charger: x -22..22, y -14..14, z 0..44, the USB port on
            the front (-Y), the mains pins at the back.
 heatsink   9 x 9 x 5 mm, five fins along Y, base at z 0.
-screw      M3 x 10 socket head, underside of the head at z 0.
+screw      M3 x 8 socket head, underside of the head at z 0.
 """
 import math
 
@@ -335,8 +335,8 @@ def build_heatsink(b):
 
 
 def build_screw(b, name="screw"):
-    """M3 x 10 socket head cap screw, head underside at z 0."""
-    b.cylinder(name + "_head", Vector((0, 0, 0)), (0, 0, 1), 2.75, 3.0, 0.93, segments=32)
-    b.cylinder(name + "_shank", Vector((0, 0, -10)), (0, 0, 1), 1.5, 10.0, 0.93, segments=24)
+    """M3 x 8 socket head cap screw, head underside at z 0."""
+    b.cylinder(name + "_head", Vector((0, 0, 0)), (0, 0, 1), 2.9, 3.0, 0.93, segments=32)
+    b.cylinder(name + "_shank", Vector((0, 0, -8)), (0, 0, 1), 1.5, 8.0, 0.93, segments=24)
     b.cylinder(name + "_hex", Vector((0, 0, 2.95)), (0, 0, 1), 1.3, 0.1, 0.4, shade=False,
                lines=False, segments=6)
