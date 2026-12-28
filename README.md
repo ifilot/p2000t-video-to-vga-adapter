@@ -88,10 +88,13 @@ and is independent of P2000T capture timing.
 
 ## Desktop viewer
 
-![The P2000T VID2VGA Capture viewer 1.0.2 showing the engineering test page live over USB](assets/capture-viewer-v1.0.2.png)
-
 The Windows viewer, **P2000T VID2VGA Capture**, shows the P2000T screen live
 on your PC over USB. The monitor keeps working at the same time.
+
+![P2000T VID2VGA Capture v1.1.0 showing the SAA5050 Engineering Test Page](assets/capture-viewer-v1.1.0.png)
+
+*The v1.1.0 screenshots use a recorded USB session. On your PC, **Pico port**
+shows the adapter's COM port in place of **USB replay**.*
 
 ### Connecting
 
@@ -124,18 +127,27 @@ USB port at a time, so close any serial terminal first.
 
 ### Calibrate the picture
 
-Use the viewer and firmware with guided calibration support (v1.1.0).
-Display the SAA5050 **Engineering Test Page** on the P2000T, or leave
-several lines of text still. Once the viewer shows **Live video**, choose
-**Adapter → Calibrate picture** and click **Start calibration**.
+With viewer and firmware v1.1.0, you can start a full scan even if the Pico
+has already adjusted the picture or you have saved settings.
 
-The Pico checks all 21 sampling phases, even if the picture already looks
-good or settings were saved previously. A sliders icon and progress bar
-appear in the right VGA margin. The viewer plots the noise score for each
-phase. Shorter bars are better. The dashed line marks the starting score
-and the gold bar marks the final phase. Keep the screen steady until the
-result appears. **Cancel** interrupts a running scan and restores its starting
-phase. **Run again** repeats the measurement.
+1. Display the [SAA5050 Engineering Test Page](#downloads) on the P2000T.
+   Several lines of stationary text also work.
+2. Wait for **Live video**, then choose **Adapter → Calibrate picture**.
+3. Click **Start calibration** and keep the picture still for about four
+   seconds. A sliders icon and progress bar appear in the right VGA margin.
+
+| Scanning the 21 sampling phases | Checking the result |
+| --- | --- |
+| [![Scan after 14 phases with the starting score marked by a dashed line](assets/calibration-scan-v1.1.0.png)](assets/calibration-scan-v1.1.0.png) | [![Applied phase −4 with the noise score reduced from 444 to 4](assets/calibration-result-v1.1.0.png)](assets/calibration-result-v1.1.0.png) |
+
+Shorter bars mean less noise. The dashed line marks the starting score.
+In this example, **Applied phase −4** means the Pico changed from phase 0
+to −4, reducing the score from 444 to 4 per 1,000 edges. The gold bar marks
+the selected phase. **Kept phase** means no better phase passed the
+stability check, so the Pico kept the original setting.
+
+**Cancel** restores the starting phase during a scan. **Run again** repeats
+the measurement.
 
 The result applies immediately to VGA and USB. It lasts until the adapter
 loses power. The viewer leaves saved settings alone. The VGA indicator

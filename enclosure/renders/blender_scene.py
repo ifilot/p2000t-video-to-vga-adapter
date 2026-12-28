@@ -12,7 +12,7 @@ WORKDIR must contain:
 The print meshes are loaded directly from enclosure/.
 
 VIEWS is a comma-separated list out of front, back, top, vga, vgaback, vgatop,
-din, dinback, pcb and exploded (default: front,back,exploded). Each view is written to
+din, dinback, pcb, parts and exploded (default: front,back,exploded). Each view is written to
 WORKDIR/out/render_<view>.png; the exploded view also writes
 anchors_exploded.json for annotate_exploded.py.
 """
@@ -56,9 +56,26 @@ def stipple(m, scale=1400.0, strength=0.55):
     nt.links.new(bump.outputs["Normal"], b.inputs["Normal"])
     return m
 
-M_TRAY = stipple(pmat("tray", (0.095, 0.048, 0.032), 0.62), strength=0.28)
+def galaxy_black():
+    """Scatter fine reflective flecks through the dark PLA in object space."""
+    m = stipple(pmat("Prusament PLA Galaxy Black", (0.021, 0.021, 0.026), 0.62), strength=0.28)
+    nt = m.node_tree
+    shader = nt.nodes["Principled BSDF"]
+    flecks = nt.nodes.new("ShaderNodeTexVoronoi")
+    flecks.inputs["Scale"].default_value = 1650
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    bright, dark = ramp.color_ramp.elements
+    bright.position, bright.color = 0.055, (0.55, 0.55, 0.57, 1)
+    dark.position, dark.color = 0.155, shader.inputs["Base Color"].default_value
+    coords = nt.nodes.new("ShaderNodeTexCoord")
+    nt.links.new(coords.outputs["Object"], flecks.inputs["Vector"])
+    nt.links.new(flecks.outputs["Distance"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], shader.inputs["Base Color"])
+    return m
+
+M_TRAY = galaxy_black()
 M_PLATE = stipple(pmat("lid", (0.82, 0.70, 0.48), 0.62), strength=0.27)
-M_RESET = pmat("reset", (0.95, 0.15, 0.012), 0.52)
+M_BUTTON = pmat("AzureFilm PLA Neon Red", (1.0, 0.008, 0.023), 0.52, spec=0.26)
 M_PIPE = pmat("light pipe", (0.075, 0.65, 0.012), 0.33, spec=0.1)
 M_FEET = pmat("rubber", (0.022, 0.018, 0.017), 0.85)
 M_ALU = pmat("aluminium", (0.91, 0.91, 0.92), 0.3, metal=1.0)
@@ -143,7 +160,7 @@ def prop(name, mat, folder=D):
 tray = prop("bottom", M_TRAY, CASE)
 plate = prop("top", M_PLATE, CASE)
 pipe = prop("pipe-xl", M_PIPE, CASE)
-buttons = [prop("boot", M_TRAY, CASE), prop("reset-4.3", M_RESET, CASE)]
+buttons = [prop("boot", M_BUTTON, CASE), prop("reset-4.3", M_BUTTON, CASE)]
 feet = prop("feet", M_FEET)
 for o in [tray, plate, pipe, feet] + buttons:
     o.location.z = PT
@@ -298,6 +315,8 @@ VIEWS_DEF = {
     "top": None,
 }
 for v in VIEWS:
+    if v == "parts":
+        continue
     expl = v == "exploded"
     only_pcb = v in ("pcb", "dinback", "vgaback", "vgatop")
     plate.location.z = pipe.location.z = PT + (E_PLATE if expl else 0)
@@ -328,3 +347,20 @@ for v in VIEWS:
     r.filepath = os.path.join(D, "out", f"render_{v}.png")
     bpy.ops.render.render(write_still=True)
     print("RENDERED", r.filepath)
+
+# Lay out the two printed halves side by side for the assembly instructions.
+if "parts" in VIEWS:
+    lid_parts = [plate, pipe] + buttons
+    for o in sc.objects:
+        if o.type == "MESH":
+            o.hide_render = o not in [tray, floor] + lid_parts
+    tray.location = (51 * MM, 6 * MM, 6.5 * MM)
+    for o in lid_parts:
+        o.location = (-51 * MM, -6 * MM, -1.6 * MM)
+    r.resolution_x, r.resolution_y = 1800, 920
+    cam.data.type = "ORTHO"
+    cam.data.ortho_scale = 215 * MM
+    cam.data.dof.use_dof = False
+    aim(8, 53, 0.5, target=(0, 0, 0.006))
+    r.filepath = os.path.join(D, "out", "render_parts.png")
+    bpy.ops.render.render(write_still=True)

@@ -22,6 +22,8 @@ foot_height = 2;
 foot_recess = 0.8;
 
 /* [Hidden] */
+tray_color = "#2a2a30";   // Prusament PLA Galaxy Black
+button_color = "#ff162a"; // AzureFilm PLA Neon Red
 $fn=48;
 eps=0.02;
 pcb=1.6;
@@ -262,7 +264,7 @@ module fit_test() {
             translate([-6.5,-6.5,floor_z-eps]) cube([13,13,face-floor_z+2*eps]);
         }
     }
-    translate([-15,0,-floor_z]) corner() tray();
+    translate([-15,0,-floor_z]) color(tray_color) corner() tray();
     translate([0,0,face]) rotate([180,0,0]) corner() lid();
     translate([13,0,0]) difference() {
         cylinder(d=7,h=pcb);
@@ -284,7 +286,7 @@ module controls_test() {
         translate([16,0]) pipe_bore();
     }
     for(i=[0:1]) translate([-6+i*12,12,button_z]) rotate([180,0,0])
-        plunger(i==0 ? boot_height : reset_height);
+        color(button_color) plunger(i==0 ? boot_height : reset_height);
 }
 
 // Keep the full-size mating surfaces and cut out the broad flat panels.
@@ -363,14 +365,14 @@ lift=part=="exploded" ? separation : 0;
 if (part=="fitcheck") fitcheck();
 if (assembly && show_board) translate([0,0,.25*lift]) hardware();
 if (part=="top" || assembly) translate([0,0,lift]) color("#e6d6b7") lid();
-if (part=="bottom" || assembly) color("#49372e") tray();
+if (part=="bottom" || assembly) color(tray_color) tray();
 if (part=="fit-test") fit_test();
 if (part=="controls-test") controls_test();
 if (part=="test-plate") {
     translate([0,-16,0]) fit_test();
     translate([0,2,0]) controls_test();
 }
-if (part=="tray-frame") test_frame(false);
+if (part=="tray-frame") color(tray_color) test_frame(false);
 if (part=="lid-frame") test_frame(true);
 if (part=="pipe-xl") pipe_xl();
 // Same print transform as the strip, with its bore at X=16, Y=2.
@@ -379,11 +381,11 @@ if (part=="pipe-test-xl") translate([16,2,face]) rotate([180,0,0])
 if (part=="screw") screw();
 if (part=="feet" || assembly) translate([0,0,-lift/3]) color("#25211e") feet();
 if (part=="pipe" || assembly) translate([0,0,.53*lift]) color("#96c94c") pipe();
-if (part=="boot" || assembly) at(boot_xy,.53*lift) color("#514036") plunger(boot_height);
-if (part=="reset-4.3") at(reset_xy) plunger(pcb+4.3);
-if (part=="reset" || assembly) at(reset_xy,.53*lift) color("#bb5724") plunger(reset_height);
-// Fixed lengths, longest on the left. Print the orange faces on the bed.
+if (part=="boot" || assembly) at(boot_xy,.53*lift) color(button_color) plunger(boot_height);
+if (part=="reset-4.3") at(reset_xy) color(button_color) plunger(pcb+4.3);
+if (part=="reset" || assembly) at(reset_xy,.53*lift) color(button_color) plunger(reset_height);
+// Fixed lengths, longest on the left. Print the visible faces on the bed.
 if (part=="reset-fit") for(i=[0:2])
     translate([(i-1)*14,0,button_z]) rotate([180,0,0])
-        plunger(button_z-(2.8-i*.1)-free_play);
+        color(button_color) plunger(button_z-(2.8-i*.1)-free_play);
 if (assembly && (lift>0 || $preview)) mounts() translate([0,0,seat+1.6*lift]) color("silver") screw();

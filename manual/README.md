@@ -29,7 +29,7 @@ The PDF is written to `build/handleiding.pdf`. The `build/` folder is not tracke
 | `hoofdstukken/` | One file per chapter |
 | `stijl/handleiding.sty` | House style: page layout, headings, warning boxes, pictograms, the status-LED drawing, callouts |
 | `img/renders/` | Blender line drawings (committed) and their callout anchors (`*-anchors.tex`, generated) |
-| `img/scherm-*.png` | Greyscale copies of the "no signal" screen and the viewer screenshot in `../assets/` (generated) |
+| `img/scherm-*.png` | Greyscale copies of the "no signal" screen, viewer and calibration dialog in `../assets/` (generated) |
 | `render/` | Scripts that produce `img/renders/` and `img/scherm-*.png` |
 
 ## Regenerating the drawings
@@ -84,11 +84,14 @@ enclosure source. If the enclosure or the board changes, check them with
 make schermen
 ```
 
-`render/schermen.py` reads `../assets/no_connection/beacon.png`
-and `../assets/capture-viewer-v1.0.2.png` and writes greyscale copies with a
-frame to `img/scherm-*.png`. So that the pages do not print large black
-fields, it inverts the artwork as a whole and, in the viewer screenshot, only
-the black picture area. After a new
-viewer release, replace the screenshot, update its name and the picture area
-(`INVERT`) in `render/schermen.py` and the callout positions in
-`hoofdstukken/05-viewer.tex`, and update `\firmware` in `handleiding.tex`.
+`render/schermen.py` reads `no_connection/beacon.png`,
+`capture-viewer-v1.1.0.png` and `calibration-scan-v1.1.0.png` from
+`../assets/` and writes framed greyscale copies to `img/scherm-*.png`.
+To save ink, it inverts the whole no-signal image, the viewer's picture
+area and the graph in the calibration dialog.
+
+The v1.1.0 examples use recorded Pico 2 USB data. The viewer screenshot
+shows the test input as `USB replay`. A connected adapter shows a COM port.
+When replacing screenshots, check the filenames and `INVERT` rectangles
+in `render/schermen.py`, the callouts in `hoofdstukken/05-viewer.tex` and
+the example scores in `hoofdstukken/05-kalibratie.tex`.

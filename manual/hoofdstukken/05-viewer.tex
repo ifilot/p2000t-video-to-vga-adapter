@@ -26,29 +26,30 @@ downloadpagina:
   \node[anchor=south west, inner sep=0pt] (img) at (0,0)
     {\includegraphics[width=0.60\textwidth]{img/scherm-viewer}};
   \begin{scope}[x={(img.south east)}, y={(img.north west)}]
-    \coordinate (menu) at (0.05,0.945);
+    \coordinate (menu) at (0.018,0.942);
     \coordinate (port) at (0.30,0.90);
     \coordinate (refresh) at (0.605,0.90);
     \coordinate (enc) at (0.73,0.90);
     \coordinate (conn) at (0.86,0.90);
     \coordinate (png) at (0.95,0.90);
     \coordinate (beeld) at (0.73,0.50);
-    \coordinate (status) at (0.10,0.04);
-    \coordinate (fps) at (0.79,0.045);
-    \coordinate (gap) at (0.91,0.045);
-    \aanwijzing{menu}{1}{(-0.04,0.945)}
+    \coordinate (status) at (0.12,0.031);
+    \coordinate (fps) at (0.79,0.019);
+    \coordinate (gap) at (0.91,0.019);
+    \aanwijzing{menu}{1}{(-0.04,0.942)}
     \aanwijzing{port}{2}{(0.30,1.06)}
     \aanwijzing{refresh}{3}{(0.605,1.06)}
     \aanwijzing{enc}{4}{(0.73,1.06)}
     \aanwijzing{conn}{5}{(0.86,1.06)}
     \aanwijzing{png}{6}{(0.95,1.06)}
     \aanwijzing{beeld}{7}{(1.04,0.50)}
-    \aanwijzing{status}{8}{(0.10,-0.07)}
+    \aanwijzing{status}{8}{(0.12,-0.07)}
     \draw[aanwijslijn] (fps) -- (0.85,-0.07); \ankerpunt{fps}
     \aanwijzing{gap}{9}{(0.85,-0.07)}
   \end{scope}
 \end{tikzpicture}
-\caption{\viewer{} met een testbeeld van de \pc.}
+\caption{\viewer{} 1.1.0 met een USB-opname van de SAA5050 Engineering Test Page.
+Bij u staat er een COM-poort in plaats van \veld{USB replay}.}
 \label{fig:viewer}
 \end{figure*}
 

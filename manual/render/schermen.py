@@ -6,13 +6,13 @@
 
 Reads, from assets/ at the repository root:
     no_connection/beacon.png                             the "no signal" screen
-    capture-viewer-v1.0.2.png                            the Windows viewer
+    capture-viewer-v1.1.0.png                            the Windows viewer
+    calibration-scan-v1.1.0.png                          the calibration dialog
 
 and writes img/scherm-*.png next to the manual sources: greyscale, with a thin
 black frame. The pages should not print large black fields: the artwork, a
-picture on black, is inverted as a whole (a negative), and in the viewer
-screenshot only the picture area is inverted, with a thin grey line along its
-edge.
+picture on black, is inverted as a whole (a negative). In the viewer and
+calibration dialog only the picture and chart are inverted.
 """
 from pathlib import Path
 
@@ -24,14 +24,17 @@ ASSETS = MANUAL.parent / "assets"
 OUTPUT = MANUAL / "img"
 SCREENS = {
     "no_connection/beacon.png": "geen-signaal",
-    "capture-viewer-v1.0.2.png": "viewer",
+    "capture-viewer-v1.1.0.png": "viewer",
+    "calibration-scan-v1.1.0.png": "kalibratie",
 }
 BORDER = 3       # px of frame
-# picture area of the viewer screenshot (left, top, right, bottom; exclusive):
-# the black field around the P2000T screen. Measure it again for a new shot.
+# Dark areas (left, top, right, bottom; exclusive). Measure for each new shot.
 # None: the whole image.
-INVERT = {"no_connection/beacon.png": None,
-          "capture-viewer-v1.0.2.png": (17, 105, 1083, 792)}
+INVERT = {
+    "no_connection/beacon.png": None,
+    "capture-viewer-v1.1.0.png": (10, 105, 1076, 791),
+    "calibration-scan-v1.1.0.png": (19, 163, 603, 399),
+}
 
 
 def main():

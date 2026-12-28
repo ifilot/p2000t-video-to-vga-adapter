@@ -28,11 +28,12 @@ export_board(work, work / "rpi_pico2.step", include_pads=True)
 PY
 blender -b --factory-startup --python-exit-code 1 \
     --python enclosure/renders/blender_scene.py -- "$PWD/build/render" \
-    256 100 exploded,pcb,front,back,top,vga,din,dinback
+    256 100 exploded,pcb,front,back,top,vga,din,dinback,parts
 out=build/render/out
 python3 enclosure/renders/annotate_exploded.py "$out/render_exploded.png" \
     "$out/anchors_exploded.json" "$out/render_exploded_annotated.png" "$INTER_DIR"
 cp "$out"/render_*.png enclosure/renders/
+convert "$out/render_parts.png" -quality 92 enclosure/parts.jpg
 convert "$out/render_exploded_annotated.png" -resize 1600x -quality 92 assets/render-exploded.jpg
 for view in pcb front back; do
     convert "$out/render_$view.png" -resize 1600x -quality 92 "assets/render-$view.jpg"

@@ -45,18 +45,26 @@ Place each part on the bed after orienting it.
 ### Prusa XL projects
 
 Open the 3MF as a project in PrusaSlicer. Keep the supplied orientations,
-variable layer heights and tool assignments. Tool 1 prints the ivory lid,
-tool 2 the brown tray and BOOTSEL, tool 3 the orange reset button and tool 4
-the clear light pipe. Use compatible PLAs. The pipe prints directly into
-the lid, so skip the separate pipe and adhesive.
+variable layer heights and tool assignments.
+
+| Tool | Part | Filament |
+| --- | --- | --- |
+| 1 | Lid | Ivory PLA |
+| 2 | Bottom tray | Prusament PLA Galaxy Black |
+| 3 | BOOTSEL and reset buttons | AzureFilm PLA Neon Red |
+| 4 | Light pipe | Clear PLA |
+
+The projects use the Prusament PLA preset for all tools. Check the preset
+against the filament loaded in each tool before slicing. The pipe prints
+directly into the lid, so skip the separate pipe and adhesive.
 
 | Project | Estimated time | PLA |
 | --- | ---: | ---: |
-| [Six-piece test plate](test-plate-XL.3mf) | 33 min | 7.2 g |
+| [Six-piece test plate](test-plate-XL.3mf) | 35 min | 7.5 g |
 | [Open fit frames](frames-XL.3mf) | 1 h 10 min | 21.8 g |
-| [Complete enclosure](enclosure-XL.3mf) | 1 h 39 min | 38.7 g |
+| [Complete enclosure](enclosure-XL.3mf) | 1 h 40 min | 39.0 g |
 | [Tray and lid only](base-lid-XL.3mf) | 1 h 34 min | 37.8 g |
-| [Both buttons](buttons-XL.3mf) | 6 min | 1.4 g |
+| [Both buttons](buttons-XL.3mf) | 2 min 25 s | 0.24 g |
 | [Three reset lengths](reset-fit-XL.3mf) | 3 min | 0.3 g |
 
 Estimates are from PrusaSlicer 2.9.7 with the five-tool Original Prusa XL
@@ -86,7 +94,7 @@ separately.
 
 ## Assembly
 
-![Render of the ivory lid with both buttons and LED light pipe alongside the brown tray](parts.jpg)
+![Ivory lid with two neon red buttons and LED light pipe alongside the Galaxy Black tray](parts.jpg)
 
 [Exploded view with connectors](../assets/render-exploded.jpg) · [Blender render instructions](renders/README.md)
 
