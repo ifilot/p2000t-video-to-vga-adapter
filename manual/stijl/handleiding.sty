@@ -11,8 +11,8 @@
 % --------------------------------------------------------------------------
 % pagina
 % --------------------------------------------------------------------------
-\RequirePackage[a4paper, top=20mm, bottom=22mm, inner=17mm, outer=17mm,
-                columnsep=8mm, headsep=6mm, footskip=12mm]{geometry}
+\RequirePackage[a4paper, top=17mm, bottom=18mm, inner=15mm, outer=15mm,
+                columnsep=7mm, headsep=6mm, footskip=10mm]{geometry}
 \RequirePackage[dutch]{babel}
 \RequirePackage{fontspec}
 \RequirePackage{microtype}
@@ -48,7 +48,9 @@
 \setlength{\cftaftertoctitleskip}{2mm}
 
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{0.55\baselineskip plus 2pt minus 1pt}
+\setlength{\parskip}{0.37\baselineskip plus 2pt minus 1pt}
+\setlength{\intextsep}{8pt plus 2pt minus 1pt}
+\setlength{\dbltextfloatsep}{12pt plus 2pt minus 2pt}
 \raggedbottom
 \frenchspacing
 \emergencystretch=2em
@@ -76,9 +78,9 @@
   \tikz[baseline=(n.base)]\node[fill=black, text=white, inner sep=0pt,
     minimum width=7.5mm, minimum height=7.5mm, font=\kopletter\Large](n){#1};}
 \titleformat{\section}{\kopletter\Large\raggedright}{\nummerblok{\thesection}}{3mm}{}
-\titlespacing*{\section}{0pt}{4ex plus 1ex minus .5ex}{1.6ex}
+\titlespacing*{\section}{0pt}{3ex plus 1ex minus .5ex}{1.6ex}
 \titleformat{\subsection}{\kopletter\normalsize\raggedright}{\thesubsection}{2mm}{}
-\titlespacing*{\subsection}{0pt}{2.6ex plus .8ex minus .4ex}{0.6ex}
+\titlespacing*{\subsection}{0pt}{2.1ex plus .8ex minus .4ex}{0.6ex}
 \titleformat{\subsubsection}[runin]{\bfseries}{}{0pt}{}[.]
 \titlespacing*{\subsubsection}{0pt}{1.2ex}{0.6em}
 
@@ -106,7 +108,7 @@
     minimum size=4.4mm, font=\sffamily\bfseries\footnotesize](n){#1};}
 \newlist{stappen}{enumerate}{1}
 \setlist[stappen]{label=\protect\stapcirkel{\arabic*}, leftmargin=7mm, labelsep=2mm,
-                  itemsep=3pt, topsep=3pt}
+                  itemsep=2pt, topsep=2pt}
 
 % --------------------------------------------------------------------------
 % toetsen, bestanden

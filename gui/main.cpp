@@ -60,6 +60,7 @@
 #include "p2000t_diagnostic_protocol.h"
 #include "p2000t_packbits.h"
 #include "p2000t_stream_protocol.h"
+#include "phase_dialog.h"
 #include "pico_configuration.h"
 #include "stream_metrics.h"
 
@@ -71,8 +72,7 @@ constexpr qsizetype kMaximumStartupTextSize = 8192;
 #if defined(P2000T_ENGINEERING_TOOLS)
 constexpr bool kEngineeringTools = true;
 #else
-/* Public builds only connect, show and save the picture. Tuning tools and
-   the Codex lab bridge need -DP2000T_ENGINEERING_TOOLS=ON. */
+/* Developer sweeps and the lab bridge are separate from guided calibration. */
 constexpr bool kEngineeringTools = false;
 #endif
 
@@ -542,6 +542,12 @@ class CaptureWindow final : public QMainWindow {
 
         createMenus();
 
+        calibration_icon_ = new QLabel(statusBar());
+        calibration_icon_->setPixmap(phaseIcon().pixmap(20, 20));
+        calibration_icon_->setToolTip(
+            tr("Pico is calibrating the sampling phase"));
+        statusBar()->addWidget(calibration_icon_);
+        calibration_icon_->hide();
         stream_status_ = new QLabel(statusBar());
         stream_status_->setTextFormat(Qt::PlainText);
         statusBar()->addWidget(stream_status_, 1);
@@ -619,6 +625,10 @@ class CaptureWindow final : public QMainWindow {
                 [this] { toggleConnection(); });
         auto *refresh = adapter->addAction(QStringLiteral("&Refresh ports"));
         connect(refresh, &QAction::triggered, this, [this] { refreshPorts(); });
+        auto *calibrate =
+            adapter->addAction(phaseIcon(), tr("Calibrate &picture…"));
+        connect(calibrate, &QAction::triggered, this,
+                [this] { openPhaseDialog(); });
         adapter->addSeparator()->setVisible(kEngineeringTools);
 
         configuration_action_ = adapter->addAction(
@@ -819,7 +829,8 @@ class CaptureWindow final : public QMainWindow {
                           !diagnostic_lab_request_id_.isEmpty());
         status.insert(QStringLiteral("manual_operation_active"),
                       calibration_sweep_active_ || diagnostic_active_ ||
-                          configuration_dialog_ != nullptr);
+                          configuration_dialog_ != nullptr ||
+                          phase_dialog_ != nullptr);
         status.insert(
             QStringLiteral("active_request_id"),
             lab_experiment_active_
@@ -968,7 +979,7 @@ class CaptureWindow final : public QMainWindow {
             }
             if (lab_experiment_active_ || calibration_sweep_active_ ||
                 diagnostic_active_ || configuration_dialog_ != nullptr ||
-                lab_save_pending_) {
+                phase_dialog_ || lab_save_pending_) {
                 respondToLabRequest(
                     request.id, false, QStringLiteral("busy"),
                     QStringLiteral("The viewer is already running another "
@@ -1164,7 +1175,39 @@ class CaptureWindow final : public QMainWindow {
         return rp2040_ ? QStringLiteral("Pico") : QStringLiteral("Pico 2");
     }
 
+    void openPhaseDialog() {
+        QString problem;
+        if (!connected_ || !last_signal_present_)
+            problem = tr("Connect the Pico and turn on the P2000T. Wait for "
+                         "live video before calibrating.");
+        else if (!configuration_.calibrationSupported)
+            problem = tr("Update the Pico to firmware v1.1.0 with guided "
+                         "calibration support.");
+        else if (configuration_.sampleReconstruction !=
+                 P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW)
+            problem = tr("Calibration requires Raw two taps. Select that mode "
+                         "in the engineering viewer first.");
+        else if (calibration_sweep_active_ || diagnostic_active_ ||
+                 lab_experiment_active_ || lab_save_pending_)
+            problem = tr("Wait for the current capture operation to finish.");
+        if (!problem.isEmpty()) {
+            QMessageBox::information(this, tr("Calibrate picture"), problem);
+            return;
+        }
+        PhaseDialog dialog(this);
+        phase_dialog_ = &dialog;
+        connect(&dialog, &PhaseDialog::command, this,
+                [this](const QByteArray &packet) { sendControl(packet); });
+        dialog.exec();
+        phase_dialog_ = nullptr;
+        if (connected_)
+            sendControl(makePicoControlPacket(P2000T_CONTROL_GET_SETTINGS));
+    }
+
     void disconnectAdapter() {
+        calibration_icon_->hide();
+        if (phase_dialog_)
+            phase_dialog_->disconnectPico();
         if (lab_experiment_active_) {
             finishLabExperiment(
                 false, QStringLiteral("Viewer disconnected during experiment."),
@@ -3563,9 +3606,20 @@ class CaptureWindow final : public QMainWindow {
                 const QByteArray payload = receive_buffer_.mid(
                     header_size, static_cast<qsizetype>(payload_size));
                 receive_buffer_.remove(0, record_size);
+                if (crc32(payload) != expected_crc) {
+                    ++crc_errors_;
+                    continue;
+                }
+                if (payload.startsWith(P2000T_CALIBRATION_MAGIC)) {
+                    PhaseReport report;
+                    if (!decodePhaseReport(payload, &report))
+                        ++crc_errors_;
+                    else if (phase_dialog_)
+                        phase_dialog_->receive(report);
+                    continue;
+                }
                 PicoConfiguration configuration;
-                if (crc32(payload) != expected_crc ||
-                    !decodePicoConfiguration(payload, &configuration)) {
+                if (!decodePicoConfiguration(payload, &configuration)) {
                     ++crc_errors_;
                     continue;
                 }
@@ -3630,6 +3684,9 @@ class CaptureWindow final : public QMainWindow {
             receive_buffer_.remove(0, record_size);
             if (!signal_present) {
                 last_signal_present_ = false;
+                calibration_icon_->hide();
+                if (phase_dialog_)
+                    phase_dialog_->signalChanged(false);
                 configuration_.artwork = artwork;
                 current_frame_diagnostics_ = frameDiagnostics;
                 current_capture_timestamp_us_ = capture_timestamp_us;
@@ -3680,6 +3737,10 @@ class CaptureWindow final : public QMainWindow {
             current_payload_size_ = payload_size;
             configuration_.artwork = artwork;
             last_signal_present_ = true;
+            calibration_icon_->setVisible(
+                (flags & P2000T_STREAM_FLAG_CALIBRATING) != 0);
+            if (phase_dialog_)
+                phase_dialog_->signalChanged(true);
             handleCalibrationFrame(sequence);
             handleLabFrame(sequence);
         }
@@ -3796,6 +3857,8 @@ class CaptureWindow final : public QMainWindow {
     QAction *engineering_autotune_action_ = nullptr;
     QAction *codex_lab_action_ = nullptr;
     QAction *diagnostic_action_ = nullptr;
+    PhaseDialog *phase_dialog_ = nullptr;
+    QLabel *calibration_icon_ = nullptr;
     ConfigurationDialog *configuration_dialog_ = nullptr;
     QProgressDialog *calibration_progress_ = nullptr;
     PicoConfiguration configuration_;

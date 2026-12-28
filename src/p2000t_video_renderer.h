@@ -67,11 +67,12 @@ void p2000t_video_renderer_begin_frame(void);
  * @param scanline_buffer Writable scanvideo buffer with at least
  *        P2000T_RAW_SCANLINE_WORDS words of storage.
  * @param frame Immutable packed RGBS frame returned by the capture module.
+ * @param indicator Zero to hide the icon or one plus phases measured.
  * @param source_y Zero-based source line in the captured frame.
  */
 void p2000t_video_render_source_scanline(
     scanvideo_scanline_buffer_t *scanline_buffer, const uint32_t *frame,
-    unsigned source_y);
+    unsigned source_y, unsigned indicator);
 
 /**
  * @brief Render one line of the no-signal status screen.

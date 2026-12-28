@@ -12,7 +12,8 @@ cartridge in `p2000t-sdcard`.
 
 ## Building the PDF
 
-You need TeX Live with LuaLaTeX and `latexmk`. The Noto Sans fonts ship with TeX Live.
+You need TeX Live with LuaLaTeX, `latexmk` and the `fontsize` package.
+The six-page A4 layout uses 9.5 pt Noto Sans for body text. The fonts ship with TeX Live.
 
 ```sh
 make            # or: latexmk

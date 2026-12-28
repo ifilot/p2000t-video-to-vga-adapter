@@ -19,6 +19,39 @@ downloadpagina:
 \end{tcolorbox}
 \end{center}
 
+% Plaats de schermafbeelding onder de installatie- en verbindingsstappen.
+\begin{figure*}[b]
+\centering
+\begin{tikzpicture}
+  \node[anchor=south west, inner sep=0pt] (img) at (0,0)
+    {\includegraphics[width=0.60\textwidth]{img/scherm-viewer}};
+  \begin{scope}[x={(img.south east)}, y={(img.north west)}]
+    \coordinate (menu) at (0.05,0.945);
+    \coordinate (port) at (0.30,0.90);
+    \coordinate (refresh) at (0.605,0.90);
+    \coordinate (enc) at (0.73,0.90);
+    \coordinate (conn) at (0.86,0.90);
+    \coordinate (png) at (0.95,0.90);
+    \coordinate (beeld) at (0.73,0.50);
+    \coordinate (status) at (0.10,0.04);
+    \coordinate (fps) at (0.79,0.045);
+    \coordinate (gap) at (0.91,0.045);
+    \aanwijzing{menu}{1}{(-0.04,0.945)}
+    \aanwijzing{port}{2}{(0.30,1.06)}
+    \aanwijzing{refresh}{3}{(0.605,1.06)}
+    \aanwijzing{enc}{4}{(0.73,1.06)}
+    \aanwijzing{conn}{5}{(0.86,1.06)}
+    \aanwijzing{png}{6}{(0.95,1.06)}
+    \aanwijzing{beeld}{7}{(1.04,0.50)}
+    \aanwijzing{status}{8}{(0.10,-0.07)}
+    \draw[aanwijslijn] (fps) -- (0.85,-0.07); \ankerpunt{fps}
+    \aanwijzing{gap}{9}{(0.85,-0.07)}
+  \end{scope}
+\end{tikzpicture}
+\caption{\viewer{} met een testbeeld van de \pc.}
+\label{fig:viewer}
+\end{figure*}
+
 \subsection{Installeren}
 {\raggedright
 \begin{stappen}
@@ -56,41 +89,9 @@ Pico\,W heeft firmware 1.0.1 of nieuwer nodig.
 
 \subsection{Het venster}
 
-\begin{figure*}[t]
-\centering
-\begin{tikzpicture}
-  \node[anchor=south west, inner sep=0pt] (img) at (0,0)
-    {\includegraphics[width=0.78\textwidth]{img/scherm-viewer}};
-  \begin{scope}[x={(img.south east)}, y={(img.north west)}]
-    \coordinate (menu) at (0.05,0.945);
-    \coordinate (port) at (0.30,0.90);
-    \coordinate (refresh) at (0.605,0.90);
-    \coordinate (enc) at (0.73,0.90);
-    \coordinate (conn) at (0.86,0.90);
-    \coordinate (png) at (0.95,0.90);
-    \coordinate (beeld) at (0.73,0.50);
-    \coordinate (status) at (0.10,0.04);
-    \coordinate (fps) at (0.79,0.045);
-    \coordinate (gap) at (0.91,0.045);
-    \aanwijzing{menu}{1}{(-0.04,0.945)}
-    \aanwijzing{port}{2}{(0.30,1.06)}
-    \aanwijzing{refresh}{3}{(0.605,1.06)}
-    \aanwijzing{enc}{4}{(0.73,1.06)}
-    \aanwijzing{conn}{5}{(0.86,1.06)}
-    \aanwijzing{png}{6}{(0.95,1.06)}
-    \aanwijzing{beeld}{7}{(1.04,0.50)}
-    \aanwijzing{status}{8}{(0.10,-0.07)}
-    \draw[aanwijslijn] (fps) -- (0.85,-0.07); \ankerpunt{fps}
-    \aanwijzing{gap}{9}{(0.85,-0.07)}
-  \end{scope}
-\end{tikzpicture}
-\caption{\viewer{} met een testbeeld van de \pc.}
-\label{fig:viewer}
-\end{figure*}
-
 \begin{legenda}
   \item[1] \textbf{Menubalk}: \textbf{File} (\veld{Exit}), \textbf{Adapter}
-           (\veld{Connect} en \veld{Refresh ports}), \textbf{View}
+           (\veld{Connect}, \veld{Refresh ports} en \veld{Calibrate picture}), \textbf{View}
            (\veld{Fit to window}) en \textbf{Help}.
   \item[2] \veld{Pico port}: de USB-poort van de adapter.
   \item[3] \knop{Refresh}: zoek opnieuw naar Pico's.

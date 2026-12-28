@@ -9,6 +9,7 @@
  */
 
 #include "p2000t_capture.h"
+#include "p2000t_capture_timing.h"
 
 #include <stdint.h>
 
@@ -72,17 +73,6 @@ enum {
     /**< Corresponding overhead for the initial edge-counting path. */
     NOMINAL_PHASE_DELAY_COUNT = 111,
     /**< Baseline fine-delay loop count at phase zero. */
-    MINIMUM_FRAME_PERIOD_US = 19000,
-    /**< Shortest source frame period considered credible. */
-    MAXIMUM_FRAME_PERIOD_US = 21200,
-    /**< Longest source frame period considered credible. */
-#if defined(PICO_RP2350) && PICO_RP2350
-    MAXIMUM_BATCHED_FRAME_PERIOD_US = 85000,
-    /**< Line-sliced decoding can intentionally skip up to three source
-         frames while yielding SRAM bandwidth to VGA scanout. */
-#endif
-    SIGNAL_LOSS_TIMEOUT_US = 100000,
-/**< Maximum age of the last complete frame before signal loss. */
 #if defined(PICO_RP2350) && PICO_RP2350
     WINDOW_SAMPLES_PER_OUTPUT = 3,
     /**< Consecutive 126 MHz samples surrounding each retained sample. */
@@ -160,11 +150,8 @@ static p2000t_reconstruction_diagnostics_t last_window_diagnostics;
 /** Number of complete frames produced by the windowed engine. */
 static uint32_t windowed_frames;
 
-/** Total late or coalesced scanline completion observations. */
-static uint32_t line_deadline_misses;
-
 /** Whether a completed high-resolution frame awaits incremental decoding. */
-static bool window_decode_pending;
+static volatile bool window_decode_pending;
 
 /** Next high-resolution source line decoded by p2000t_capture_service(). */
 static unsigned window_decode_line;
@@ -212,11 +199,9 @@ static uint32_t captured_frames;
 /** Number of unconsumed ready frames replaced by a newer capture. */
 static uint32_t stale_frames_replaced;
 
-/** Interval between the two most recently completed frames. */
-static uint32_t last_frame_period_us;
-
-/** Absolute microsecond timestamp of the most recent complete frame. */
-static uint64_t last_frame_time_us;
+static p2000t_capture_timing_t timing;
+/* Core 0 only. Statistics are read with its DMA IRQ masked. */
+static volatile uint32_t capture_arms;
 
 /** Configured one-based source line at which visible capture starts. */
 static unsigned first_visible_scanline = P2000T_DEFAULT_FIRST_VISIBLE_SCANLINE;
@@ -235,35 +220,6 @@ static int applied_sample_rate_trim = P2000T_DEFAULT_SAMPLE_RATE_TRIM;
 
 /** Coarse horizontal sampling offset in nominal source dots. */
 static unsigned horizontal_offset = P2000T_DEFAULT_HORIZONTAL_OFFSET;
-
-/**
- * @brief Validate recent complete-frame timing as a credible source signal.
- *
- * @param now Current absolute timestamp in microseconds.
- * @param last_frame_time Timestamp of the most recent complete frame.
- * @param frame_period Interval between the two most recent frames.
- * @return true when a recent frame has an in-range period; otherwise false.
- */
-static bool timing_is_locked(uint64_t now, uint64_t last_frame_time,
-                             uint32_t frame_period, unsigned capture_engine) {
-#if defined(P2000T_EDGE_CORRECTION)
-    /* A DMA completion can fall between reading the clock and taking the
-       lock. Do not underflow the unsigned age in that case. */
-    if (now < last_frame_time)
-        now = last_frame_time;
-#endif
-    uint32_t maximum_period = MAXIMUM_FRAME_PERIOD_US;
-#if defined(PICO_RP2350) && PICO_RP2350
-    if (capture_engine == P2000T_CAPTURE_ENGINE_WINDOWED) {
-        maximum_period = MAXIMUM_BATCHED_FRAME_PERIOD_US;
-    }
-#else
-    (void)capture_engine;
-#endif
-    return last_frame_time != 0u && frame_period >= MINIMUM_FRAME_PERIOD_US &&
-           frame_period <= maximum_period &&
-           now - last_frame_time <= SIGNAL_LOSS_TIMEOUT_US;
-}
 
 /**
  * @brief Compare wrapping 32-bit frame sequence numbers chronologically.
@@ -396,6 +352,11 @@ static void arm_window_capture_frame(void) {
 
 /** Arm the active two-tap or six-tap engine for one complete source frame. */
 static void arm_capture_frame(void) {
+    /* RXSTALL is sticky and write-one-to-clear, one bit per state machine.
+       Clear only our bit before capture so a stalled PUSH is attributed to
+       the correct frame even if several lines stall. */
+    capture_pio->fdebug = 1u << (PIO_FDEBUG_RXSTALL_LSB + capture_sm);
+    ++capture_arms;
 #if defined(PICO_RP2350) && PICO_RP2350
     if (active_capture_engine == P2000T_CAPTURE_ENGINE_WINDOWED) {
         arm_window_capture_frame();
@@ -457,12 +418,9 @@ static unsigned choose_next_fill_buffer(void) {
 /** Configure the state machine and RX DMAs for the newly active engine. */
 static void configure_capture_engine(void);
 
-/** Record a complete DMA transfer under buffer_lock. */
-static inline void record_frame_time(uint64_t now) {
-    if (last_frame_time_us != 0u) {
-        last_frame_period_us = (uint32_t)(now - last_frame_time_us);
-    }
-    last_frame_time_us = now;
+static inline bool capture_rx_stalled(void) {
+    return (capture_pio->fdebug &
+            (1u << (PIO_FDEBUG_RXSTALL_LSB + capture_sm))) != 0;
 }
 
 /**
@@ -477,13 +435,13 @@ static void __not_in_flash_func(finish_capture_frame)(
     const uint64_t now = capture_timestamp_us != 0u ? capture_timestamp_us
                                                     : time_us_64();
     const uint32_t saved = spin_lock_blocking(buffer_lock);
-#if defined(P2000T_EDGE_CORRECTION)
     if (capture_timestamp_us == 0u)
-#endif
-        record_frame_time(now);
+        p2000t_record_dma(&timing, now, false,
+                           diagnostics->line_deadline_misses != 0);
 
     const unsigned completed = capture_fill_index;
     buffer_diagnostics[completed] = *diagnostics;
+    buffer_diagnostics[completed].timing_valid = timing.last_valid_us == now;
 #if defined(PICO_RP2350) && PICO_RP2350
     if (diagnostics->capture_engine == P2000T_CAPTURE_ENGINE_WINDOWED) {
         last_window_diagnostics = *diagnostics;
@@ -580,6 +538,7 @@ static void __not_in_flash_func(service_window_dma_irq)(uint32_t pending) {
     const uint32_t rx_mask = 1u << capture_rx_dma;
     dma_hw->ints1 = pending & rx_mask;
     const uint64_t captured_at_us = time_us_64();
+    current_window_diagnostics.line_deadline_misses = capture_rx_stalled();
 
     /* Prevent a slow decode from allowing the next source frame to overflow
        the RX FIFO. Rearming below begins again at a clean frame boundary. */
@@ -589,13 +548,12 @@ static void __not_in_flash_func(service_window_dma_irq)(uint32_t pending) {
     pio_sm_restart(capture_pio, capture_sm);
 
     window_capture_timestamp_us = captured_at_us;
-#if defined(P2000T_EDGE_CORRECTION)
     /* A fresh frame is already in scratch SRAM. Decoding it may take
        several VGA frames, during which the last published image is valid. */
     const uint32_t saved = spin_lock_blocking(buffer_lock);
-    record_frame_time(captured_at_us);
+    p2000t_record_dma(&timing, captured_at_us, true,
+                       current_window_diagnostics.line_deadline_misses != 0);
     spin_unlock(buffer_lock, saved);
-#endif
     window_decode_line = 0u;
     window_decode_pending = true;
 }
@@ -618,6 +576,7 @@ static void __not_in_flash_func(capture_dma_irq)(void) {
     const p2000t_reconstruction_diagnostics_t diagnostics = {
         .reconstruction_mode = (uint8_t)active_reconstruction_mode,
         .capture_engine = P2000T_CAPTURE_ENGINE_TWO_TAP,
+        .line_deadline_misses = capture_rx_stalled(),
         .samples_per_output = 1u,
     };
     finish_capture_frame(&diagnostics, 0u);
@@ -736,13 +695,10 @@ static void initialize_capture_dma_resources(void) {
 
     dma_channel_set_irq1_enabled(capture_rx_dma, true);
     irq_set_exclusive_handler(DMA_IRQ_1, capture_dma_irq);
-#if PICO_RP2040
-    /* Core 0 also services scanvideo's PIO0 IRQ1 at priority 0x40.
-       Let it refill the H/V timing FIFO during the frame command rebuild. */
+    /* Both cores share SRAM and flash bandwidth during calibration. Let
+       scanvideo's timing and scanline IRQs (0x40) preempt the per-frame
+       command rebuild on either processor. */
     irq_set_priority(DMA_IRQ_1, 0x80);
-#else
-    irq_set_priority(DMA_IRQ_1, 0x40);
-#endif
     irq_set_enabled(DMA_IRQ_1, true);
 }
 
@@ -873,11 +829,9 @@ void p2000t_capture_resume_after_flash(void) {
 bool p2000t_capture_signal_present(void) {
     const uint64_t now = time_us_64();
     const uint32_t saved = spin_lock_blocking(buffer_lock);
-    const uint64_t frame_time = last_frame_time_us;
-    const uint32_t period = last_frame_period_us;
-    const unsigned engine = active_capture_engine;
+    const uint64_t valid_us = timing.last_valid_us;
     spin_unlock(buffer_lock, saved);
-    return timing_is_locked(now, frame_time, period, engine);
+    return p2000t_signal_recent(now, valid_us);
 }
 
 int p2000t_capture_acquire_latest_frame(uint32_t *sequence) {
@@ -964,18 +918,18 @@ void p2000t_capture_get_stats(p2000t_capture_stats_t *stats) {
     *stats = (p2000t_capture_stats_t){
         .captured_frames = captured_frames,
         .stale_frames_replaced = stale_frames_replaced,
-        .last_frame_period_us = last_frame_period_us,
+        .last_frame_period_us = timing.period_us,
+        .last_dma_us = timing.last_dma_us,
+        .capture_arms = capture_arms,
+        .line_deadline_misses = timing.stalled_frames,
         .first_visible_scanline = first_visible_scanline,
         .sample_phase = sample_phase,
         .odd_line_phase = odd_line_phase,
         .sample_rate_trim = sample_rate_trim,
         .horizontal_offset = horizontal_offset,
-        .signal_present =
-            timing_is_locked(now, last_frame_time_us, last_frame_period_us,
-                             active_capture_engine),
+        .signal_present = p2000t_signal_recent(now, timing.last_valid_us),
 #if defined(PICO_RP2350) && PICO_RP2350
         .windowed_frames = windowed_frames,
-        .line_deadline_misses = line_deadline_misses,
         .last_corrected_samples = last_window_diagnostics.corrected_samples,
         .last_ambiguous_samples = last_window_diagnostics.ambiguous_samples,
         .last_red_corrections = last_window_diagnostics.red_corrections,

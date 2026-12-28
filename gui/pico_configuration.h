@@ -36,10 +36,20 @@ struct PicoConfiguration {
     std::array<quint16, P2000T_CONTROL_PALETTE_COLORS> palette = {
         0x0000, 0x000f, 0x00f0, 0x00ff, 0x0f00, 0x0f0f, 0x0ff0, 0x0fff,
     };
+    bool calibrationSupported = false;
     bool storedAvailable = false;
     bool matchesStored = false;
     bool saveFailed = false;
 };
+
+struct PhaseReport {
+    quint32 id = 0, edges = 0;
+    int state = CAL_OFF, completed = 0, original = 0, phase = 0;
+    int baseline = 0, result = 0;
+    std::array<quint16, CAL_PHASE_COUNT> scores{};
+};
+
+bool decodePhaseReport(const QByteArray &payload, PhaseReport *report);
 
 /** Read the firmware version from the Pico's USB startup text. */
 QVersionNumber readPicoFirmwareVersion(const QByteArray &startupText);

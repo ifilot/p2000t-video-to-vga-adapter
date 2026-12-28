@@ -120,7 +120,9 @@ typedef struct {
     uint32_t horizontal_offset; /**< Coarse start in source dots. */
     bool signal_present;        /**< Whether source timing is credible. */
     uint32_t windowed_frames;   /**< Complete six-tap frames reconstructed. */
-    uint32_t line_deadline_misses; /**< Late/coalesced window-line IRQs. */
+    uint32_t line_deadline_misses; /**< Frames with one or more PIO RX stalls. */
+    uint32_t capture_arms; /**< Number of capture DMA starts, including boot. */
+    uint64_t last_dma_us; /**< Timestamp of last DMA completion IRQ. */
     uint32_t
         last_corrected_samples; /**< Pixels changed in last window frame. */
     uint32_t last_ambiguous_samples; /**< Three-distinct-sample windows. */

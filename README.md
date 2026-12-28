@@ -1,10 +1,10 @@
 # P2000T video-to-VGA adapter
 
-![Two Philips P2000T computers displaying the original RGBS output and converted VGA output](assets/p2000t-video-to-vga-hero.jpg)
-
 [![Build firmware](https://github.com/ifilot/p2000t-video-to-vga-adapter/actions/workflows/build.yml/badge.svg)](https://github.com/ifilot/p2000t-video-to-vga-adapter/actions/workflows/build.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later%20%2F%20CERN--OHL--S--2.0-blue.svg)](#license)
 [![Latest release](https://img.shields.io/github/v/release/ifilot/p2000t-video-to-vga-adapter?label=version)](https://github.com/ifilot/p2000t-video-to-vga-adapter/releases/latest)
+
+![Two Philips P2000T computers displaying the original RGBS output and converted VGA output](assets/p2000t-video-to-vga-hero.jpg)
 
 Connect a Philips P2000T to a modern VGA monitor. The adapter plugs into the
 P2000T's RGB video output and turns it into a sharp, stable 640×480 VGA
@@ -22,7 +22,8 @@ any 5 V USB supply.
   shows a "no connection" screen instead of going blank.
 - **Status light** on Pico and Pico 2 breathes slowly while seeking a signal
   and blinks during capture. The Pico W LED stays off.
-- **Nothing to calibrate:** each board comes with tested capture settings.
+- **Automatic adjustment** on firmware v1.1.0 uses the picture from your
+  P2000T to choose when to sample each dot. No PC or test cartridge is needed.
 - **See the P2000T on your PC:** a Windows viewer shows the P2000T
   screen live over USB and saves screenshots.
 - **Open hardware:** PCB design files and a 3D-printable enclosure styled after
@@ -58,9 +59,23 @@ For a flush-mounted Pico W (RP2040), use the [v2w tray and top plate](enclosure/
 3. Copy the `.uf2` file onto that drive. The Pico restarts with the new
    firmware.
 4. Connect the P2000T, the monitor and USB power, and switch the P2000T on.
+5. Leave a page with several lines of text still for about four seconds.
+   With firmware v1.1.0, the edges may shimmer briefly as the adapter adjusts.
 
-To check the picture, run the
-[SAA5050 screen-test cartridge](#downloads) on the P2000T.
+### If letters flicker or have coloured speckles
+
+Leave the P2000T showing text and restart the adapter by unplugging and
+reconnecting its USB power. The adapter checks the picture once it sees
+enough detail. A blank screen or fast animation can delay adjustment.
+The [SAA5050 test page](#downloads) also works.
+
+The adapter keeps the result until power is removed. Previously saved settings
+take priority and can survive a firmware update. You can still
+[run a full check from the viewer](#calibrate-the-picture).
+
+If even the **NO CONNECTION** screen looks poor, check the VGA cable and
+the monitor's automatic adjustment. That screen is generated on the adapter
+and is independent of P2000T capture timing.
 
 ## Downloads
 
@@ -106,6 +121,25 @@ USB port at a time, so close any serial terminal first.
   **Frame gap** show how smoothly they come in. Busy screens, such as the test
   pattern above, arrive more slowly than plain text. Hover over the status
   text to see the firmware version.
+
+### Calibrate the picture
+
+Use the viewer and firmware with guided calibration support (v1.1.0).
+Display the SAA5050 **Engineering Test Page** on the P2000T, or leave
+several lines of text still. Once the viewer shows **Live video**, choose
+**Adapter → Calibrate picture** and click **Start calibration**.
+
+The Pico checks all 21 sampling phases, even if the picture already looks
+good or settings were saved previously. A sliders icon and progress bar
+appear in the right VGA margin. The viewer plots the noise score for each
+phase. Shorter bars are better. The dashed line marks the starting score
+and the gold bar marks the final phase. Keep the screen steady until the
+result appears. **Cancel** interrupts a running scan and restores its starting
+phase. **Run again** repeats the measurement.
+
+The result applies immediately to VGA and USB. It lasts until the adapter
+loses power. The viewer leaves saved settings alone. The VGA indicator
+stays out of USB screenshots.
 
 ## More information
 

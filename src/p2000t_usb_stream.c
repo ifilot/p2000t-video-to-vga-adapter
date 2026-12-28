@@ -19,14 +19,10 @@
 #include "p2000t_packbits.h"
 #include "p2000t_reconstruction.h"
 #include "p2000t_stream_protocol.h"
-#include "hardware/sync.h"
+#include "p2000t_replies.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
-#include "tusb.h"
-
-#if PICO_RP2040
-#include "hardware/structs/nvic.h"
-#endif
+#include "p2000t_usb_tx.h"
 
 #if PICO_RP2350 && defined(P2000T_EDGE_CORRECTION)
 #include "p2000t_shared_scratch.h"
@@ -61,12 +57,13 @@ static uint8_t stream_header[P2000T_STREAM_HEADER_SIZE];
 static uint8_t packbits_staging[STREAM_PACKBITS_STAGING_SIZE];
 
 static bool stream_active;
+static bool calibrating;
 static bool packbits_allowed;
 static unsigned reconstruction_mode;
 static bool tx_active;
 static bool tx_packbits;
 static bool tx_configuration;
-static bool configuration_pending;
+static p2000t_replies_t replies;
 static bool last_sequence_valid;
 static bool last_display_state_valid;
 static bool last_signal_present;
@@ -76,7 +73,6 @@ static uint64_t tx_capture_timestamp_us;
 static uint32_t last_sequence;
 static uint8_t last_no_signal_artwork;
 static uint8_t tx_no_signal_artwork;
-static uint8_t pending_configuration[P2000T_CONFIGURATION_STATE_SIZE];
 static uint8_t tx_configuration_payload[P2000T_CONFIGURATION_STATE_SIZE];
 static size_t tx_header_offset;
 static size_t tx_payload_offset;
@@ -252,10 +248,12 @@ static void build_header(uint32_t sequence, uint32_t checksum) {
         store_u32(&stream_header[24], (uint32_t)tx_payload_size);
         store_u32(&stream_header[28], checksum);
         store_u32(&stream_header[32], (uint32_t)tx_payload_size);
-        stream_header[P2000T_STREAM_ARTWORK_OFFSET] =
-            tx_configuration_payload
-                [P2000T_CONFIGURATION_CAPTURE_OPTIONS_OFFSET] &
-            P2000T_CONFIGURATION_ARTWORK_MASK;
+        if (!p2000t_is_calibration_report(tx_configuration_payload)) {
+            stream_header[P2000T_STREAM_ARTWORK_OFFSET] =
+                tx_configuration_payload
+                    [P2000T_CONFIGURATION_CAPTURE_OPTIONS_OFFSET] &
+                P2000T_CONFIGURATION_ARTWORK_MASK;
+        }
         store_u64(&stream_header[P2000T_STREAM_CAPTURE_TIMESTAMP_US_OFFSET],
                   tx_capture_timestamp_us);
         return;
@@ -264,6 +262,8 @@ static void build_header(uint32_t sequence, uint32_t checksum) {
                      P2000T_STREAM_FLAG_PIXELS_MSB_FIRST |
                      P2000T_STREAM_FLAG_TIMING_DIAGNOSTICS |
                      P2000T_STREAM_FLAG_CAPTURE_TIMESTAMP_US;
+    if (calibrating)
+        flags |= P2000T_STREAM_FLAG_CALIBRATING;
     if (tx_signal_present) {
         flags |= P2000T_STREAM_FLAG_SIGNAL_PRESENT;
     }
@@ -336,9 +336,6 @@ static void begin_no_signal_record(unsigned no_signal_artwork) {
 }
 
 static void begin_configuration_record(void) {
-    memcpy(tx_configuration_payload, pending_configuration,
-           sizeof(tx_configuration_payload));
-    configuration_pending = false;
     tx_configuration = true;
     tx_signal_present = false;
     tx_packbits = false;
@@ -363,7 +360,7 @@ static void begin_available_frame(bool signal_present,
         return;
     }
 
-    if (configuration_pending) {
+    if (p2000t_take_reply(&replies, tx_configuration_payload)) {
         begin_configuration_record();
         return;
     }
@@ -398,6 +395,7 @@ static void begin_available_frame(bool signal_present,
     p2000t_capture_get_frame_diagnostics((unsigned)buffer_index, &diagnostics);
     if (diagnostics.capture_engine == P2000T_CAPTURE_ENGINE_TWO_TAP) {
         diagnostics = (p2000t_reconstruction_diagnostics_t){
+            .line_deadline_misses = diagnostics.line_deadline_misses,
             .reconstruction_mode = (uint8_t)reconstruction_mode,
             .capture_engine = P2000T_CAPTURE_ENGINE_TWO_TAP,
             .samples_per_output = 1u,
@@ -483,21 +481,13 @@ void p2000t_usb_stream_start(bool allow_packbits) {
  *
  * TinyUSB keeps that FIFO when the host closes the port. Without this, the
  * tail of an abandoned record reaches the next program that opens the port,
- * ahead of the startup banner. The stdio USB task that drains the FIFO runs
- * in an interrupt on this core, so mask interrupts for the few cycles the
- * index reset takes. VGA runs on the other core.
+ * ahead of the startup banner.
  */
-static void discard_queued_stream_bytes(void) {
-    const uint32_t interrupts = save_and_disable_interrupts();
-    tud_cdc_write_clear();
-    restore_interrupts(interrupts);
-}
-
 void p2000t_usb_stream_stop(void) {
     const bool was_active = stream_active;
     stream_active = false;
     tx_active = false;
-    configuration_pending = false;
+    replies = (p2000t_replies_t){0};
     tx_header_offset = 0u;
     tx_payload_offset = 0u;
     tx_payload_size = 0u;
@@ -505,16 +495,19 @@ void p2000t_usb_stream_stop(void) {
     packbits_staging_size = 0u;
     packbits_staging_offset = 0u;
     if (was_active) {
-        discard_queued_stream_bytes();
+        p2000t_usb_clear();
     }
 }
 
 void p2000t_usb_stream_queue_configuration(const uint8_t *payload,
                                            uint32_t payload_size) {
     hard_assert(payload != NULL);
-    hard_assert(payload_size == sizeof(pending_configuration));
-    memcpy(pending_configuration, payload, sizeof(pending_configuration));
-    configuration_pending = true;
+    hard_assert(payload_size == P2000T_CONFIGURATION_STATE_SIZE);
+    p2000t_queue_reply(&replies, payload);
+}
+
+void p2000t_usb_stream_set_calibrating(bool active) {
+    calibrating = active;
 }
 
 bool p2000t_usb_stream_active(void) {
@@ -574,17 +567,7 @@ void p2000t_usb_stream_service(bool signal_present,
         if (count > budget) {
             count = budget;
         }
-#if PICO_RP2040
-        /* stdio_usb runs tud_task in a background IRQ. Do not let it
-           advance the same CDC endpoint during a write. Keep VGA, DMA and
-           USB hardware interrupts enabled and preserve pending USB work. */
-        const uint32_t worker = 1u << PICO_STDIO_USB_LOW_PRIORITY_IRQ;
-        nvic_hw->icer = worker;
-#endif
-        const uint32_t written = tud_cdc_write(source, (uint32_t)count);
-#if PICO_RP2040
-        nvic_hw->iser = worker;
-#endif
+        const uint32_t written = p2000t_usb_write(source, (uint32_t)count);
         if (written == 0u) {
             break;
         }
@@ -648,13 +631,7 @@ void p2000t_usb_stream_service(bool signal_present,
             }
         }
     }
-#if PICO_RP2040
-    nvic_hw->icer = 1u << PICO_STDIO_USB_LOW_PRIORITY_IRQ;
-#endif
-    tud_cdc_write_flush();
-#if PICO_RP2040
-    nvic_hw->iser = 1u << PICO_STDIO_USB_LOW_PRIORITY_IRQ;
-#endif
+    p2000t_usb_flush();
 }
 
 void p2000t_usb_stream_get_stats(p2000t_usb_stream_stats_t *stats) {

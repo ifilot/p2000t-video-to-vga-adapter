@@ -29,6 +29,7 @@ typedef struct {
     uint8_t reconstruction_mode;
     uint8_t capture_engine;
     uint8_t samples_per_output;
+    bool timing_valid;
 } p2000t_reconstruction_diagnostics_t;
 
 enum {

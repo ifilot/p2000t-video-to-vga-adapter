@@ -120,6 +120,8 @@ bool decodePicoConfiguration(const QByteArray &payload,
     }
     PicoConfiguration result;
     const quint8 flags = static_cast<quint8>(payload[5]);
+    result.calibrationSupported =
+        (flags & P2000T_CONFIGURATION_FLAG_CALIBRATION_SUPPORTED) != 0u;
     result.storedAvailable =
         (flags & P2000T_CONFIGURATION_FLAG_STORED_AVAILABLE) != 0u;
     result.matchesStored =
@@ -217,5 +219,34 @@ bool decodePicoConfiguration(const QByteArray &payload,
         }
     }
     *configuration = result;
+    return true;
+}
+
+bool decodePhaseReport(const QByteArray &payload, PhaseReport *report) {
+    if (!report || payload.size() != P2000T_CONFIGURATION_STATE_SIZE ||
+        !payload.startsWith(P2000T_CALIBRATION_MAGIC))
+        return false;
+    const char *p = payload.constData();
+    PhaseReport r;
+    r.id = loadU32(p + CAL_REPORT_ID);
+    r.state = quint8(p[CAL_REPORT_STATE]);
+    r.completed = quint8(p[CAL_REPORT_COMPLETED]);
+    r.original = qint8(p[CAL_REPORT_ORIGINAL]);
+    r.phase = qint8(p[CAL_REPORT_PHASE]);
+    r.edges = loadU32(p + CAL_REPORT_EDGES);
+    r.baseline = loadU16(p + CAL_REPORT_BASELINE);
+    r.result = loadU16(p + CAL_REPORT_RESULT);
+    if (!r.id || r.state > CAL_INTERRUPTED || r.completed > CAL_PHASE_COUNT ||
+        r.phase < P2000T_CONTROL_MIN_PHASE ||
+        r.phase > P2000T_CONTROL_MAX_PHASE ||
+        r.original < P2000T_CONTROL_MIN_PHASE ||
+        r.original > P2000T_CONTROL_MAX_PHASE ||
+        ((r.state == CAL_DONE || r.state == CAL_UNCHANGED ||
+          r.state == CAL_VERIFYING) &&
+         r.completed != CAL_PHASE_COUNT))
+        return false;
+    for (int i = 0; i < r.completed; ++i)
+        r.scores[i] = loadU16(p + CAL_REPORT_SCORES + 2 * i);
+    *report = r;
     return true;
 }

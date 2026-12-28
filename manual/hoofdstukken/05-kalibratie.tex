@@ -1,0 +1,97 @@
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\subsection{Het beeld opnieuw afstellen}
+\label{sec:kalibratie}
+
+Flikkeren er gekleurde puntjes langs de letters? Met versie 1.1.0 van de
+firmware en van \viewer{} kunt u alle 21 meetmomenten laten testen.
+Ook als u al instellingen hebt opgeslagen, kunt u deze meting starten.
+
+\begin{stappen}\raggedright
+  \item Toon bij voorkeur de \emph{SAA5050 Engineering Test Page} op de
+        \pc. Het bestand \bestand{p2000t-screentest.bin} staat bij de
+        downloads. Zonder testcartridge kunt u ook enkele regels
+        stilstaande tekst gebruiken.
+  \item Wacht op \scherm{Live video}. Kies in het menu
+        \menu{Adapter}{Calibrate picture}.
+  \item Klik op \knop{Start calibration}. Laat het beeld ongeveer vier
+        seconden stilstaan. Tijdens het meten kunnen de letters even
+        flikkeren.
+  \item Wacht op \scherm{Applied phase} of \scherm{Kept phase}. Sluit het
+        venster met \knop{Close}. Met \knop{Run again} herhaalt u de test.
+\end{stappen}
+
+\begin{minipage}{0.18\columnwidth}
+\centering
+\begin{tikzpicture}[x=0.56mm,y=0.56mm]
+  \foreach \y/\x in {13/4,8/11,3/7}{
+    \draw[line width=0.6mm] (0,\y) -- (16,\y);
+    \fill (\x-1.5,\y-1.5) rectangle (\x+1.5,\y+1.5);
+  }
+  \draw (-2,-2) rectangle (18,-1);
+  \fill (-2,-2) rectangle (11,-1);
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}{0.79\columnwidth}
+\small Rechtsboven in de zwarte rand van het VGA-beeld verschijnen drie
+schuifjes en een voortgangsbalk. De schuifjes staan ook in de statusregel
+op de pc. Ze blijven buiten de schermafdruk.
+\end{minipage}
+
+\subsection{De grafiek lezen}
+De \emph{fase} bepaalt wanneer de Pico de kleur van een beeldpunt meet.
+Elke staaf geeft de ruisscore voor één fase. De Pico telt korte
+kleurafwijkingen en vergelijkt delen van opeenvolgende beelden.
+Hoe lager de staaf, hoe beter. De stippellijn geeft de beginscore aan.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=3.38mm,y=0.058mm,font=\scriptsize]
+  \node[anchor=west,font=\small\bfseries] at (-2,612) {Tijdens de meting};
+  \node[anchor=east] at (21,612) {14 van 21 fasen};
+  \fill[black!14] (-2,540) rectangle (21,563);
+  \fill (-2,540) rectangle (13.33,563);
+  \foreach \v in {0,250,500}{
+    \draw[black!35] (0,\v) -- (21,\v);
+    \node[anchor=east] at (0,\v) {\v};
+  }
+  \foreach \v [count=\i from 0] in {474,143,77,74,29,4,4,4,35,180,444,114,41,36}{
+     \fill[black!65] (\i+0.12,0) rectangle (\i+0.88,{max(6,\v)});
+  }
+  \draw[densely dashed,thick] (0,444) -- (21,444);
+  \foreach \x/\lab in {0/$-10$,5/$-5$,10/0,15/+5,20/+10}
+     \node at (\x+0.5,-48) {\lab};
+  \node at (10.5,-110) {Fase};
+\end{tikzpicture}
+\caption{Na 14 metingen zijn de fasen tot en met +3 in beeld.
+De overige staven volgen tijdens de test.}
+\end{figure}
+
+De goudgele staaf toont na afloop de gekozen fase. De Pico zoekt een
+rustig gebied waarin ook de twee aangrenzende fasen goed scoren.
+Bij \scherm{Kept phase} blijft de oude fase actief.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=0.108mm,y=1mm,font=\small]
+  \node[anchor=west,font=\small\bfseries] at (-187,17) {Ruisscore per 1.000 kleurovergangen};
+  \foreach \y/\lab/\v in {9/0/444,2/$-4$/4}{
+    \node[anchor=east] at (0,\y) {Fase \lab};
+    \fill[black!10] (0,\y-2) rectangle (460,\y+2);
+    \fill (0,\y-2) rectangle (\v,\y+2);
+    \node[anchor=east,font=\bfseries\small] at (575,\y) {\v};
+  }
+\end{tikzpicture}
+\caption{Voorbeeld met opnieuw afgespeelde USB-opnamen van de testpagina
+op een Pico 2. De score daalde van 444 naar 4. De beste fase verschilt per
+machine.}
+\end{figure}
+
+\begin{tip}[Onderbreken]
+Klik tijdens de meting op \knop{Cancel} om terug te keren naar de
+beginfase. Stopt de meting vanzelf, laat dan meer tekst stilstaan en klik
+op \knop{Run again}.
+\end{tip}
+
+De nieuwe fase werkt direct op VGA en via USB. De Pico bewaart de uitkomst
+zolang hij stroom krijgt. Bij het opstarten gebruikt hij eerder opgeslagen
+instellingen. Zijn die er niet, dan controleert hij het beeld automatisch.

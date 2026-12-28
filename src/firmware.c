@@ -15,13 +15,17 @@
 #include <string.h>
 
 #include "hardware/clocks.h"
+#include "hardware/irq.h"
 #include "hardware/pio.h"
 #include "hardware/pwm.h"
 #include "hardware/vreg.h"
+#include "p2000t_calibration.h"
 #include "p2000t_capture.h"
 #include "p2000t_control_protocol.h"
 #include "p2000t_settings.h"
 #include "p2000t_video_renderer.h"
+#include "p2000t_watchdog.h"
+#include "pico/bootrom.h"
 #include "pico/flash.h"
 #include "pico/multicore.h"
 #include "pico/scanvideo.h"
@@ -158,6 +162,8 @@ typedef struct {
         no_signal_artwork; /**< Artwork used by current VGA frame. */
 } vga_statistics_t;
 
+static p2000t_watchdog_t progress;
+
 /** VGA-core-owned display state, initialized without a captured frame. */
 static vga_display_state_t display_state = {
     .buffer_index = -1,
@@ -174,6 +180,8 @@ static volatile uint32_t requested_no_signal_artwork =
     P2000T_NO_SIGNAL_ARTWORK_DEFAULT;
 
 /** Active and last successfully persisted user configuration. */
+static volatile uint32_t calibration_indicator;
+static uint32_t displayed_indicator;
 static p2000t_settings_t current_settings;
 static p2000t_settings_t stored_settings;
 static unsigned stored_reconstruction_mode;
@@ -360,6 +368,7 @@ static void status_led_service(bool signal_present) { (void)signal_present; }
 static void select_frame_for_next_vga_frame(void) {
     increment_counter(&vga_statistics.generated_frames);
     p2000t_video_renderer_begin_frame();
+    displayed_indicator = load_statistic(&calibration_indicator);
     display_state.no_signal_artwork =
         (p2000t_no_signal_artwork_t)load_statistic(
             &requested_no_signal_artwork);
@@ -371,12 +380,11 @@ static void select_frame_for_next_vga_frame(void) {
 
     uint32_t sequence;
     const int next_buffer = p2000t_capture_acquire_latest_frame(&sequence);
+    if (!display_state.signal_present)
+        increment_counter(&vga_statistics.signal_lost_frames);
     if (next_buffer < 0) {
         if (display_state.buffer_index >= 0) {
             increment_counter(&vga_statistics.repeated_frames);
-        }
-        if (!display_state.signal_present) {
-            increment_counter(&vga_statistics.signal_lost_frames);
         }
         return;
     }
@@ -434,8 +442,8 @@ static void render_scanline(scanvideo_scanline_buffer_t *scanline_buffer) {
                                                display_state.no_signal_artwork);
         return;
     }
-    p2000t_video_render_source_scanline(scanline_buffer, display_state.frame,
-                                        y);
+    p2000t_video_render_source_scanline(scanline_buffer, display_state.frame, y,
+                                        displayed_indicator);
 }
 
 /**
@@ -451,6 +459,99 @@ static void __not_in_flash_func(vga_core_main)(void) {
             scanvideo_begin_scanline_generation(true);
         render_scanline(scanline_buffer);
         scanvideo_end_scanline_generation(scanline_buffer);
+    }
+}
+
+_Static_assert((int)CAL_LINES == (int)P2000T_CAPTURE_HEIGHT &&
+                   (int)CAL_WORDS_PER_LINE ==
+                       (int)P2000T_CAPTURE_WORDS_PER_LINE,
+               "Calibration requires the packed two-tap geometry");
+
+static p2000t_calibration_t calibration;
+static bool auto_calibrate;
+static uint32_t calibration_request;
+static uint64_t calibration_last_poll;
+
+static bool calibration_running(void) {
+    return calibration.state >= CAL_WAITING &&
+           calibration.state <= CAL_VERIFYING;
+}
+
+static void queue_configuration_state(void);
+
+/* Keep the request and measured scores available to the viewer until the
+   next run or configuration change, including after a cancelled sweep. */
+static void interrupt_calibration(void) {
+    if (calibration.state == CAL_SCANNING || calibration.state == CAL_VERIFYING)
+        p2000t_capture_set_sample_phase(current_settings.sample_phase);
+    calibration.phase = current_settings.sample_phase;
+    calibration.state = CAL_INTERRUPTED;
+}
+
+static void stop_calibration(void) {
+    if (calibration_running())
+        interrupt_calibration();
+    calibration.state = CAL_OFF;
+    calibration_request = 0;
+}
+
+static void cancel_calibration(void) {
+    stop_calibration();
+    auto_calibrate = false;
+}
+
+static void start_calibration(void) {
+    p2000t_capture_stats_t capture;
+    p2000t_capture_get_stats(&capture);
+    p2000t_calibration_start(&calibration, current_settings.sample_phase,
+                             capture.captured_frames);
+}
+
+/* Core 0 only. Borrow the USB reader slot synchronously and never hold a
+   buffer into the stream service. No USB host is required. */
+static void service_calibration(bool signal_present) {
+    if (!signal_present) {
+        /* Preserve the GUI request and graph through loss and reacquisition.
+           Only unattended scans should restart when the signal returns. */
+        if (!calibration_request)
+            stop_calibration();
+        else if (calibration_running())
+            interrupt_calibration();
+        return;
+    }
+    if (calibration_request && calibration_running() &&
+        (!p2000t_usb_stream_active() || !stdio_usb_connected() ||
+         time_us_64() - calibration_last_poll > 3000000u)) {
+        interrupt_calibration();
+        return;
+    }
+    if (auto_calibrate && calibration.state == CAL_OFF)
+        start_calibration();
+    if (!calibration_running())
+        return;
+
+    uint32_t sequence;
+    uint64_t timestamp;
+    int index =
+        p2000t_capture_acquire_latest_frame_for_usb(&sequence, &timestamp);
+    if (index < 0)
+        return;
+    /* Keep showing the image through isolated timing glitches, but do
+       not score those frames or a late frame from the previous engine. */
+    p2000t_reconstruction_diagnostics_t diagnostics;
+    p2000t_capture_get_frame_diagnostics((unsigned)index, &diagnostics);
+    int old_phase = calibration.phase;
+    if (diagnostics.timing_valid && !diagnostics.line_deadline_misses &&
+        diagnostics.capture_engine == P2000T_CAPTURE_ENGINE_TWO_TAP)
+        p2000t_calibration_frame(&calibration, p2000t_capture_buffer(index),
+                                 sequence);
+    p2000t_capture_release_frame_from_usb(index);
+    if (old_phase != calibration.phase)
+        p2000t_capture_set_sample_phase(calibration.phase);
+    if (calibration.state == CAL_DONE) {
+        current_settings.sample_phase = (int16_t)calibration.phase;
+        if (p2000t_usb_stream_active())
+            queue_configuration_state();
     }
 }
 
@@ -492,6 +593,12 @@ static void print_status(void) {
            sample_reconstruction_name(current_reconstruction_mode),
            capture.stale_frames_replaced, vga_frames, swaps, repeats, lost,
            id_gaps, sequence, artwork + 1u);
+    static const char *const states[] = {"off",        "waiting",  "scanning",
+                                         "verifying",  "adjusted", "unchanged",
+                                         "interrupted"};
+    printf("Calibration state=%s live_phase=%d stored=%s\n",
+           states[calibration.state], (int)current_settings.sample_phase,
+           stored_settings_valid ? "yes" : "no");
     printf("VGA sync_stall_intervals=%" PRIu32
            " scanline_stall_intervals=%" PRIu32 "\n",
            sync_stall_intervals, scanline_stall_intervals);
@@ -514,6 +621,17 @@ static void print_status(void) {
         capture.last_red_corrections, capture.last_green_corrections,
         capture.last_blue_corrections, capture.line_deadline_misses);
 #endif
+    static const char *const stages[STAGE_COUNT] = {
+        "none", "capture", "calibration", "commands",
+        "stream", "diagnostics", "idle"
+    };
+    printf("Health loops=%" PRIu32 " dma_arms=%" PRIu32
+           " last_dma_us=%llu rx_stall_frames=%" PRIu32
+           " watchdog=%s previous_timeout_stage=%s\n",
+           progress.loops, capture.capture_arms,
+           (unsigned long long)capture.last_dma_us, capture.line_deadline_misses,
+           progress.runtime ? "runtime" : "startup",
+           stages[progress.previous_stage]);
     p2000t_usb_stream_stats_t stream;
     p2000t_usb_stream_get_stats(&stream);
     printf("USB screen frames=%" PRIu32 " no_signal=%" PRIu32 " bytes=%llu"
@@ -530,7 +648,7 @@ static void print_status(void) {
 
 /** @brief Print the available single-character USB commands. */
 static void print_help(void) {
-    printf("Commands: s=status, [=image up, ]=image down, "
+    printf("Commands: s=status, a=auto phase, [=image up, ]=image down, "
            "0=reset line, ,=sample earlier, .=sample later, "
            "p=reset phase, ;=odd lines earlier, '=odd lines later, "
            "o=reset odd-line phase, {=narrower, }=wider, w=reset width, "
@@ -767,12 +885,30 @@ static void adjust_horizontal_offset(int change, bool quiet) {
  *
  * @param command Character code returned by the Pico stdio layer.
  */
-static void handle_usb_command(int command) {
+static __noinline void handle_usb_command(int command) {
     bool quiet = p2000t_usb_stream_active();
 #if PICO_RP2350
     quiet = quiet || p2000t_diagnostics_active();
 #endif
+    /* A user adjustment always takes precedence over a temporary probe. */
+    if (command > 0 && command < 128 &&
+        strchr("[]-+0,.pP;'oO{}wWdD<>xX", command))
+        cancel_calibration();
     switch (command) {
+    case 'a':
+    case 'A':
+        if (current_reconstruction_mode !=
+            P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW) {
+            printf("Auto phase requires raw two-tap capture.\n");
+        } else if (!p2000t_capture_signal_present()) {
+            printf("Auto phase needs a P2000T signal.\n");
+        } else {
+            cancel_calibration();
+            start_calibration();
+            printf("Auto phase started. Keep text still and press s for "
+                   "status.\n");
+        }
+        break;
     case '1':
         select_no_signal_artwork(P2000T_NO_SIGNAL_GREEN_PHOSPHOR, quiet);
         break;
@@ -953,6 +1089,7 @@ static void queue_configuration_state(void) {
     uint8_t payload[P2000T_CONFIGURATION_STATE_SIZE] = {0};
     memcpy(payload, P2000T_CONFIGURATION_STATE_MAGIC, 4u);
     payload[4] = P2000T_CONFIGURATION_STATE_VERSION;
+    payload[5] = P2000T_CONFIGURATION_FLAG_CALIBRATION_SUPPORTED;
     if (stored_settings_valid) {
         payload[5] |= P2000T_CONFIGURATION_FLAG_STORED_AVAILABLE;
         if (memcmp(&current_settings, &stored_settings,
@@ -1041,11 +1178,61 @@ static void persist_current_settings(void) {
     }
 }
 
-static void handle_control_packet(void) {
+static void queue_calibration_report(uint32_t id) {
+    uint8_t payload[P2000T_CONFIGURATION_STATE_SIZE] = {0};
+    _Static_assert(CAL_REPORT_SCORES + 2 * CAL_PHASE_COUNT == sizeof(payload),
+                   "Calibration report layout");
+    memcpy(payload, P2000T_CALIBRATION_MAGIC, 4);
+    control_store_u32(payload + CAL_REPORT_ID, id);
+    if (id && id == calibration_request) {
+        calibration_last_poll = time_us_64();
+        payload[CAL_REPORT_STATE] = calibration.state;
+        payload[CAL_REPORT_COMPLETED] = calibration.completed;
+        payload[CAL_REPORT_ORIGINAL] = (uint8_t)calibration.original;
+        payload[CAL_REPORT_PHASE] = (uint8_t)calibration.phase;
+        control_store_u16(payload + CAL_REPORT_BASELINE, calibration.baseline);
+        control_store_u16(payload + CAL_REPORT_RESULT,
+                          calibration.state == CAL_DONE
+                              ? calibration.verified_score
+                              : calibration.baseline);
+        control_store_u32(payload + CAL_REPORT_EDGES,
+                          calibration.baseline_edges);
+        for (unsigned i = 0; i < calibration.completed; ++i)
+            control_store_u16(payload + CAL_REPORT_SCORES + 2 * i,
+                              calibration.scores[i]);
+    }
+    p2000t_usb_stream_queue_configuration(payload, sizeof(payload));
+}
+
+/* Keep command-local settings and reports off the persistent main stack.
+   USB work, capture and VGA IRQs can now nest in priority order. */
+static __noinline void handle_control_packet(void) {
     const uint8_t opcode = control_packet[3];
     const uint8_t argument = control_packet[4];
     const uint32_t value = control_load_u32(&control_packet[6]);
+    if (opcode >= P2000T_CONTROL_SET_VERTICAL &&
+        opcode <= P2000T_CONTROL_START_DIAGNOSTICS)
+        cancel_calibration();
     switch (opcode) {
+    case P2000T_CONTROL_START_CALIBRATION:
+    case P2000T_CONTROL_GET_CALIBRATION:
+    case P2000T_CONTROL_CANCEL_CALIBRATION:
+        if (!p2000t_usb_stream_active())
+            return;
+        if (opcode == P2000T_CONTROL_START_CALIBRATION && value &&
+            current_reconstruction_mode ==
+                P2000T_CONTROL_SAMPLE_RECONSTRUCTION_RAW &&
+            p2000t_capture_signal_present()) {
+            stop_calibration();
+            start_calibration();
+            calibration.forced = 1;
+            calibration_request = value;
+        } else if (opcode == P2000T_CONTROL_CANCEL_CALIBRATION && value &&
+                   value == calibration_request && calibration_running()) {
+            interrupt_calibration();
+        }
+        queue_calibration_report(value);
+        return;
     case P2000T_CONTROL_GET_SETTINGS:
         break;
     case P2000T_CONTROL_SET_VERTICAL:
@@ -1186,10 +1373,12 @@ static bool consume_control_byte(uint8_t byte) {
     return true;
 }
 
-/** @brief Drain and execute all currently buffered USB commands. */
+/** Limit each pass so continuous host input cannot starve the main loop. */
 static void poll_usb_commands(void) {
-    int command;
-    while ((command = getchar_timeout_us(0)) != PICO_ERROR_TIMEOUT) {
+    for (unsigned i = 0; i < 256; ++i) {
+        int command = getchar_timeout_us(0);
+        if (command == PICO_ERROR_TIMEOUT)
+            break;
         if (consume_control_byte((uint8_t)command)) {
             continue;
         }
@@ -1269,8 +1458,13 @@ static void configure_system_clock(void) {
  * @return This firmware entry point does not return during normal operation.
  */
 int main(void) {
+    if (!p2000t_watchdog_start(&progress))
+        reset_usb_boot(0, 0);
     configure_system_clock();
     stdio_init_all();
+    /* VGA (0x00/0x40) precedes capture DMA (0x80), which must always
+       be able to publish and rearm a frame during USB processing. */
+    irq_set_priority(PICO_STDIO_USB_LOW_PRIORITY_IRQ, 0xc0);
     p2000t_settings_defaults(&current_settings, &current_reconstruction_mode);
     stored_settings_valid =
         p2000t_settings_load(&stored_settings, &stored_reconstruction_mode);
@@ -1329,10 +1523,14 @@ int main(void) {
             current_reconstruction_mode));
     }
 #endif
+    auto_calibrate = !stored_settings_valid;
     status_led_initialize();
 
     bool announced = false;
     while (true) {
+        p2000t_watchdog_service(
+            &progress, load_statistic(&vga_statistics.generated_frames));
+        p2000t_stage(STAGE_CAPTURE);
         check_sync_fifo();
 #if defined(PICO_RP2350) && PICO_RP2350
         const bool capture_work_pending = p2000t_capture_service();
@@ -1342,6 +1540,18 @@ int main(void) {
         const bool signal_present =
             load_statistic(&vga_statistics.signal_present) != 0u;
         status_led_service(signal_present);
+        p2000t_stage(STAGE_CALIBRATION);
+        service_calibration(signal_present);
+        /* Zero hides the icon. Avoid a permanent overlay while automatic
+           calibration waits for text on a blank page. */
+        const bool show_calibration =
+            calibration.state == CAL_SCANNING ||
+            calibration.state == CAL_VERIFYING ||
+            (calibration.state == CAL_WAITING && calibration_request);
+        store_statistic(&calibration_indicator,
+                        show_calibration ? 1 + calibration.completed : 0);
+        p2000t_usb_stream_set_calibrating(show_calibration);
+        p2000t_stage(STAGE_IDLE);
         if (!stdio_usb_connected()) {
             announced = false;
             p2000t_usb_stream_stop();
@@ -1349,6 +1559,7 @@ int main(void) {
                                           : STATUS_LED_SERVICE_INTERVAL_US);
             continue;
         }
+        p2000t_stage(STAGE_COMMANDS);
         if (!announced) {
 #if PICO_RP2040 || !defined(P2000T_EDGE_CORRECTION)
             sleep_ms(100);
@@ -1359,18 +1570,23 @@ int main(void) {
         poll_usb_commands();
 #if defined(PICO_RP2350) && PICO_RP2350
         if (p2000t_diagnostics_active()) {
+            p2000t_stage(STAGE_DIAGNOSTICS);
             p2000t_diagnostics_service();
+            p2000t_stage(STAGE_IDLE);
             sleep_us(100u);
             continue;
         }
 #endif
         if (p2000t_usb_stream_active()) {
+            p2000t_stage(STAGE_STREAM);
             p2000t_usb_stream_service(
                 signal_present,
                 load_statistic(&vga_statistics.no_signal_artwork));
+            p2000t_stage(STAGE_IDLE);
             sleep_us(capture_work_pending ? WINDOW_LINE_YIELD_US : 100u);
             continue;
         }
+        p2000t_stage(STAGE_IDLE);
 #if PICO_RP2350 && defined(P2000T_EDGE_CORRECTION)
         if (capture_work_pending) {
             sleep_us(WINDOW_LINE_YIELD_US);

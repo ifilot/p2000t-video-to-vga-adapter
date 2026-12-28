@@ -36,6 +36,7 @@ void p2000t_usb_stream_start(bool allow_packbits);
 void p2000t_usb_stream_stop(void);
 /** Return whether binary screen mode is active. */
 bool p2000t_usb_stream_active(void);
+void p2000t_usb_stream_set_calibrating(bool active);
 /** Select the live reconstruction represented in streamed frames. */
 void p2000t_usb_stream_set_reconstruction(unsigned reconstruction);
 /**

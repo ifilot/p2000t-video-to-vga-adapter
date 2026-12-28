@@ -59,8 +59,11 @@ on all three boards. PackBits generally gives a higher frame rate on text.
 
 ## Engineering build
 
-The released viewer only connects to the adapter, shows the picture and saves
-screenshots. Users never need to calibrate anything. For development,
+The public viewer includes **Adapter → Calibrate picture**. Follow the
+[guided procedure](../README.md#calibrate-the-picture) to force a full check
+of all 21 phases. Firmware v1.1.0 also handles
+[automatic phase adjustment](../docs/technical-notes.md#automatic-phase-adjustment)
+independently. For development,
 configure with `-DP2000T_ENGINEERING_TOOLS=ON`: the Adapter menu then gains
 the tools below, the Codex lab bridge starts, and the headless lab agent is
 built as well.
@@ -184,7 +187,7 @@ preparing a self-contained deployment directory:
 
 ```powershell
 gui/packaging/create_windows_installer.ps1 `
-  -Stage dist/viewer -Version 1.0.2 `
+  -Stage dist/viewer -Version 1.1.0 `
   -Output dist/p2000t-vid2vga-capture-windows-setup.exe `
   -WorkDirectory installer-work
 ```

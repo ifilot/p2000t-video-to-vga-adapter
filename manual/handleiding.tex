@@ -7,11 +7,12 @@
 % Bouwen (LuaLaTeX):  latexmk        -> build/handleiding.pdf
 % Tekeningen:          python3 render/render.py   (zie README.md)
 % Schermafbeeldingen:  python3 render/schermen.py
-\documentclass[a4paper, 10pt, twoside, twocolumn]{article}
+\documentclass[a4paper, twoside, twocolumn]{article}
+\usepackage[fontsize=9.5pt]{fontsize}
 \usepackage{stijl/handleiding}
 
-\newcommand\versie{1.0.0}
-\newcommand\firmware{1.0.2}
+\newcommand\versie{1.1.0}
+\newcommand\firmware{1.1.0}
 
 \hypersetup{pdftitle={Video-naar-VGA-adapter -- Handleiding},
             pdfauthor={Ivo Filot}, pdflang={nl}}
@@ -25,6 +26,7 @@
 \input{hoofdstukken/03-veiligheid}
 \input{hoofdstukken/04-aansluiten}
 \input{hoofdstukken/05-viewer}
+\input{hoofdstukken/05-kalibratie}
 \input{hoofdstukken/06-firmware}
 \input{hoofdstukken/07-problemen}
 \input{hoofdstukken/08-technisch}

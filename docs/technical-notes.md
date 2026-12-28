@@ -59,7 +59,102 @@ cmake -S . -B cmake-build-pico2 -G Ninja \
 cmake --build cmake-build-pico2 --parallel
 ```
 
+### Pico 2 startup and runtime recovery
+
+The Pico 2 build gives each SDK software spin lock a four-byte slot. In
+the failing v1.1.0 test build, the video free-list lock (3) and timer
+lock (10) occupied the same aligned 16-byte region. Two non-maskable
+timer samples caught core 0 retrying the exclusive access in
+`sleep_until` with interrupts masked. USB, DMA and VGA interrupts were
+pending. Only the first eight scanlines had been queued, before the
+first input frame or calibration measurement. The wider spacing keeps
+these accesses apart regardless of where the linker places the array.
+
+The Pico 2 startup watchdog checks that the main loop observes 300 VGA
+frames within eight seconds. A startup timeout enters BOOTSEL. If the
+**RP2350** drive appears unexpectedly, copy a known working Pico 2 UF2 to it.
+
+After 300 frames, all three boards use an eight-second runtime watchdog.
+Only the foreground loop can refresh it, and only after the VGA frame
+counter advances. The no-signal artwork counts, so the adapter can work
+without a computer or video input. A runtime timeout restarts the firmware
+from flash. Saved settings survive. The viewer may need to reconnect.
+The USB banner and `s` report the previous timeout stage for the current
+boot. This identifies the last foreground activity, which can include time
+spent servicing interrupts.
+
+The VGA interrupts have priority over capture DMA, which has priority over
+the background TinyUSB worker. A direct CDC write, flush or FIFO reset on
+core 0 temporarily masks only that worker. The firmware preserves pending
+USB work and restores the previous interrupt enable state. This prevents
+an incoming command from waiting on an endpoint lock held by the writer it
+interrupted. The hardware USB interrupt stays enabled during the guard.
+
+## Automatic phase adjustment
+
+Firmware v1.1.0 checks the image after signal lock on all three boards.
+Leave several lines of text visible for about four seconds. The check runs
+on the adapter even when it is powered by a USB charger. Saved configurations
+take priority at boot. An update can leave those settings in flash.
+
+To repeat the check, close the viewer, open the Pico USB serial port (115200,
+DTR enabled) and press `a` in raw mode. Press `s` to read `Calibration state`.
+During `scanning` and `verifying`, `phase` is the trial value and `live_phase`
+is the last accepted setting. `waiting` means the adapter is looking for a
+usable picture. `adjusted` means it applied a better phase. `unchanged` means
+the starting picture was already clean or no reliable improvement was found.
+Manual timing edits cancel the check. A single out-of-range frame period
+is excluded from scoring. The adapter keeps signal lock for 100 ms from
+the last credible interval. Sustained loss restores the accepted phase.
+Unattended checks restart on reacquisition. A guided scan keeps its request
+ID, interrupted state and scores until another run or settings change.
+
+The check only changes fine phase in RAM. It leaves odd-line correction,
+rate trim, geometry, palette and saved settings alone. The firmware counts
+adjacent colour transitions and compares a staggered sample of each frame
+with its predecessor (1/60 on Pico and Pico W, 1/20 on Pico 2). It waits on
+blank or rapidly changing screens. If the starting score warrants a sweep,
+it tries all 21 phases, skipping two frames
+after each change and measuring four. Both neighbours of a candidate must
+also score near the minimum. A final four-frame check must improve the
+starting score by at least 25% and more than 10 points per thousand edges.
+A changing scene can invalidate the sweep. Retry with a steady page.
+
+### Guided calibration over USB
+
+In raw two-tap mode, **Adapter → Calibrate picture** forces the full sweep
+even on a clean page. It uses the same conservative acceptance criteria as
+the startup check. The icon in the VGA margin is generated during scanout.
+The stream flag `P2000T_STREAM_FLAG_CALIBRATING` lets the viewer display the same
+icon without adding pixels to saved PNGs.
+
+Configuration flag bit 3 advertises support independent of the version banner.
+Control opcodes 17, 18 and 19 start, poll and cancel a check. Use the same
+nonzero 32-bit request ID in the value field. Only a matching ID can cancel
+a running scan. The viewer polls every 100 ms. The firmware abandons a
+pending GUI scan if streaming ends or polling stops for three seconds.
+
+The reply uses a CRC-protected 64-byte configuration record with magic
+`P2CA`. [The shared header](../src/p2000t_control_protocol.h) defines byte
+offsets. Scores and counts are little-endian. Every reply includes all
+completed scores in phase order so the graph tolerates a missed update.
+The firmware queues settings and calibration snapshots separately. When
+both are pending, they take turns at record boundaries. The artwork field
+of a calibration reply is reserved and set to zero.
+The score counts isolated half-dots and half the estimated number of changed
+samples per 1,000 horizontal edges. The score is an index and may exceed 1,000.
+
 ## USB controls
+
+Compare successive `s` reports when diagnosing a freeze. `loops` counts
+foreground iterations, `dma_arms` counts capture starts, and `last_dma_us`
+records the last capture completion interrupt in microseconds since boot.
+`rx_stall_frames` counts frames in which the PIO stalled while attempting
+to push a sample into its full receive FIFO. The hardware flag is sticky,
+so several stalls in a single frame count once. For compatibility this
+value also occupies the existing `line_deadline_misses` field. The stream
+sets the corresponding deadline flag on each affected frame. These counters
+cannot detect every possible source of bad timing.
 
 On RP2040, press `s` twice several seconds apart and compare
 `sync_stall_intervals`. It counts polling intervals in which the VGA
@@ -100,10 +195,9 @@ EDGE6 correction are enabled by default on Pico 2. To omit both, use
 authoritative until the user invokes factory reset. Existing v0.3.x records are
 migrated when next saved.
 
-For a measured source period near 20092 us, start with rate trim `+2`. The
-left-edge compensation allows the existing sample phase to remain unchanged;
-compare both edges and also try `+1` because one divider step is necessarily
-coarser than the calculated ideal correction.
+Leave rate trim at zero while checking phase. Frame duration alone is
+a [poor guide to the horizontal sampling rate](edge-flicker-audit.md).
+Compare the left and right edges before changing trim manually.
 
 On all three boards, `c` starts the recommended continuous PackBits screen stream and
 `r` starts an uncompressed stream. Press `q` or Escape to stop binary mode and

@@ -14,12 +14,13 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "hardware/regs/addressmap.h"
+#include "p2000t_calibration_icon.h"
 #include "p2000t_capture.h"
 #include "p2000t_control_protocol.h"
 #include "p2000t_no_signal_layout.h"
 #include "p2000t_palette.h"
 #include "p2000t_reconstruction.h"
-#include "hardware/regs/addressmap.h"
 #include "pico/scanvideo/composable_scanline.h"
 #include "pico/stdlib.h"
 
@@ -366,7 +367,7 @@ void __not_in_flash_func(p2000t_video_render_no_signal_scanline)(
 
 void __not_in_flash_func(p2000t_video_render_source_scanline)(
     scanvideo_scanline_buffer_t *scanline_buffer, const uint32_t *frame,
-    unsigned source_y) {
+    unsigned source_y, unsigned indicator) {
     hard_assert(scanline_buffer != NULL);
     hard_assert(scanline_buffer->data_max >= P2000T_RAW_SCANLINE_WORDS);
     hard_assert(frame != NULL);
@@ -438,6 +439,20 @@ void __not_in_flash_func(p2000t_video_render_source_scanline)(
         *destination++ = 0x0000;
     }
 
+    /* The 80-pixel right margin is outside capture and USB image data.
+       One logical row is doubled by VGA. Double columns to match it. */
+    if (indicator && source_y >= 12 && source_y < 31) {
+        uint16_t *margin = destination - VGA_RIGHT_MARGIN;
+        if (source_y < 28) {
+            for (unsigned x = 0; x < 16; ++x) {
+                uint16_t color = p2000t_calibration_pixel(x, source_y - 12);
+                margin[24 + 2 * x] = margin[25 + 2 * x] = color;
+            }
+        } else if (source_y >= 29) {
+            for (unsigned x = 0; x < CAL_PHASE_COUNT * 2; ++x)
+                margin[19 + x] = x < (indicator - 1) * 2 ? 0x0fd4 : 0x0432;
+        }
+    }
     hard_assert(destination == &tokens[P2000T_VGA_RENDER_WIDTH + 2u]);
     finish_raw_scanline(scanline_buffer, tokens);
 }

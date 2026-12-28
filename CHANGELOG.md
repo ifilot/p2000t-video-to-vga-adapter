@@ -2,6 +2,34 @@
 
 Notable project changes are recorded here.
 
+## 1.1.0
+
+- **Autocalibration** runs on the Pico, Pico W and Pico 2 after startup
+  when no settings are saved. Leave a few lines of text still for about
+  four seconds. The adapter checks the sampling phase and verifies any
+  improvement before applying it. No PC or test cartridge is required.
+- **Adapter → Calibrate picture** in the Windows viewer guides a full
+  21-phase check and plots live scores. A sliders icon and progress bar in
+  the VGA margin show when calibration is active.
+- The USB console accepts `a` to repeat the phase check in raw mode. Use
+  `s` to see progress and the accepted phase. Calibration never writes flash.
+- Pico 2 now gives VGA timing and scanline interrupts priority over the
+  capture DMA interrupt, as the Pico and Pico W already do.
+- Fixed a Pico 2 startup freeze by separating the SDK's timer and video
+  locks in memory. A startup watchdog returns the board to BOOTSEL if VGA
+  fails to produce its first 300 frames within eight seconds.
+- Protected USB video and diagnostic writes from concurrent TinyUSB
+  processing. Capture can preempt the USB worker on all three boards.
+- A runtime watchdog now recovers a stalled main loop or VGA renderer.
+  Press `s` over USB to see the last timeout stage and capture health.
+- Calibration skips isolated timing errors. A sustained loss restores the
+  previous phase and retains the interrupted manual scan's scores. Settings
+  and calibration updates now have separate pending replies.
+- The capture deadline field now counts frames where a full PIO receive
+  FIFO stalled sampling. The USB stream marks the affected frames.
+- The six-page Dutch manual shows how to run a guided calibration with
+  the SAA5050 engineering test page and interpret the noise graphs.
+
 ## 1.0.2
 
 - Fixed USB errors reported right after the viewer connects. Stopping a

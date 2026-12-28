@@ -24,7 +24,7 @@
 #include "p2000t_shared_scratch.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
-#include "tusb.h"
+#include "p2000t_usb_tx.h"
 
 #if !defined(PICO_RP2350) || !PICO_RP2350
 #error "High-resolution diagnostics require Pico 2 PIO2 and SRAM"
@@ -427,7 +427,7 @@ static void service_transmit(void) {
         if (count > budget) {
             count = budget;
         }
-        const uint32_t written = tud_cdc_write(source, (uint32_t)count);
+        const uint32_t written = p2000t_usb_write(source, (uint32_t)count);
         if (written == 0u) {
             break;
         }
@@ -448,7 +448,7 @@ static void service_transmit(void) {
             break;
         }
     }
-    tud_cdc_write_flush();
+    p2000t_usb_flush();
 }
 
 bool p2000t_diagnostics_start(unsigned start_line, unsigned line_count,
@@ -539,7 +539,7 @@ void p2000t_diagnostics_service(void) {
         return;
     }
     if (diagnostic_state == DIAGNOSTIC_DRAINING_TX) {
-        tud_cdc_write_flush();
+        p2000t_usb_flush();
         if ((uint32_t)(time_us_32() - tx_drain_started_us) >=
             DIAGNOSTIC_TX_DRAIN_US) {
             if (drained_record_state == DIAGNOSTIC_SENDING_TIMING ||

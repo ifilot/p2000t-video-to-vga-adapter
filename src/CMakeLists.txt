@@ -33,6 +33,7 @@ embed_no_connection_image(no_connection_image_beacon
 
 add_executable(${FIRMWARE_TARGET}
     firmware.c
+    p2000t_calibration.c
     ${NO_CONNECTION_IMAGE_ASSEMBLIES}
     p2000t_capture.c
     p2000t_settings.c
@@ -42,6 +43,11 @@ add_executable(${FIRMWARE_TARGET}
 
 # Only Pico 2 has the PIO2 diagnostics and large window capture scratchpad.
 if(PICO_BOARD STREQUAL "pico2")
+    # Core 1 repeatedly takes scanvideo's free-list lock while core 0
+    # sleeps. Space the SDK's byte-sized exclusive accesses apart so the
+    # timer lock and video locks cannot share a 16-byte region.
+    target_compile_definitions(${FIRMWARE_TARGET} PRIVATE
+        "SW_SPIN_LOCK_TYPE=volatile uint32_t")
     target_sources(${FIRMWARE_TARGET} PRIVATE
         p2000t_diagnostics.c
         p2000t_shared_scratch.c
@@ -86,6 +92,8 @@ target_link_libraries(${FIRMWARE_TARGET} PRIVATE
     hardware_pwm
     hardware_sync
     hardware_vreg
+    hardware_watchdog
+    pico_bootrom
 )
 
 pico_set_program_version(${FIRMWARE_TARGET} "${PROJECT_VERSION}")
@@ -100,6 +108,11 @@ endif()
 
 target_compile_definitions(${FIRMWARE_TARGET} PRIVATE
     P2000T_VID2VGA_VERSION="${PROJECT_VERSION}"
+
+    # Core 0 can take nested USB, capture DMA and VGA interrupts.
+    # Reserve its dedicated 4 KiB scratch bank without growing the heap.
+    PICO_STACK_SIZE=0x1000
+    PICO_CORE1_STACK_SIZE=0x800
 
     PICO_SCANVIDEO_COLOR_PIN_BASE=0
     PICO_SCANVIDEO_COLOR_PIN_COUNT=12
@@ -118,6 +131,7 @@ target_compile_definitions(${FIRMWARE_TARGET} PRIVATE
 if(PICO_BOARD STREQUAL "pico2")
     target_compile_definitions(${FIRMWARE_TARGET} PRIVATE
         PICO_SCANVIDEO_SCANLINE_BUFFER_COUNT=8
+        PICO_STDIO_USB_LOW_PRIORITY_IRQ=51
         CFG_TUD_CDC_RX_BUFSIZE=256
         CFG_TUD_CDC_TX_BUFSIZE=4096
         CFG_TUD_CDC_EP_BUFSIZE=64
@@ -144,6 +158,7 @@ endif()
 
 set_source_files_properties(
     firmware.c
+    p2000t_calibration.c
     p2000t_capture.c
     p2000t_settings.c
     p2000t_usb_stream.c
